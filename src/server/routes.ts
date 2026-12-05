@@ -357,6 +357,18 @@ export function createRouter() {
     audit(db(), actor(req), 'products', 'PRICE_CHANGE', { batch: before.id, before: before.selling_price, after: sp });
     return { ok: true };
   }));
+  // Admin only: fix a batch's expiry date entered wrongly (e.g. day and month swapped). Audited with old and new date.
+  r.put('/batches/:id/expiry', need('products'), wrap((req) => {
+    if (!isAdmin(req)) throw new BizError('Only the admin can change an expiry date.', 'FORBIDDEN', 403);
+    const before = db().prepare('SELECT * FROM batches WHERE id = ? AND branch_id = ?').get(req.params.id, branchOf(req)) as any;
+    if (!before) throw new BizError('Batch not found.', 'NOT_FOUND', 404);
+    const d = String(req.body.expiry_date ?? '');
+    const ok = /^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(Date.parse(d + 'T00:00:00Z')) && new Date(d + 'T00:00:00Z').toISOString().slice(0, 10) === d;
+    if (!ok) throw new BizError('Expiry date must be a real date (YYYY-MM-DD).');
+    db().prepare('UPDATE batches SET expiry_date = ? WHERE id = ?').run(d, before.id);
+    audit(db(), actor(req), 'products', 'EXPIRY_CHANGE', { batch: before.id, product: before.product_id, before: before.expiry_date, after: d });
+    return { ok: true };
+  }));
   r.get('/batches', need('pos', 'products', 'adjust', 'expiry', 'receive', 'rtv', 'transfers', 'supplier'), wrap((req) => {
     const q = `%${normCode(req.query.q)}%`;
     const supplier = int(req.query.supplier_id);
