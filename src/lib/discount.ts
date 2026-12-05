@@ -14,6 +14,15 @@ export const roundNote = (x: number): number => {
   return Math.max(NOTE_STEP, Math.floor((n + NOTE_STEP / 2) / NOTE_STEP) * NOTE_STEP);
 };
 
+/** Price rounding for a branch: exact-price branches (e.g. Link) keep any whole dinar (at least 1);
+ *  all others round to notes (250 IQD). */
+export const roundPrice = (x: number, exact: boolean): number => {
+  if (!exact) return roundNote(x);
+  const n = Number(x);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.max(1, Math.round(n));
+};
+
 /** Roles whose discount ceiling the admin sets on the Settings page. Any other non-admin role gets 0. */
 export const DISCOUNT_ROLES = ['cashier', 'pharmacist'] as const;
 export type DiscountRole = (typeof DISCOUNT_ROLES)[number];

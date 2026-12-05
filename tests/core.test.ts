@@ -65,6 +65,14 @@ test('flexible-price branch (Link): staff can type a higher or lower price; logg
   assert.equal((f.prepare("SELECT COUNT(*) c FROM audit_logs WHERE action_code='PRICE_CHANGE'").get() as any).c, 2);
   throwsCode(() => core.checkout(f, link, { items: [{ product_id: p, quantity: 1, unit_price: 3100 }], payment_method: 'cash', cash_received: 5000 }), 'PRICE_INVALID');
   throwsCode(() => core.checkout(f, link, { items: [{ product_id: p, quantity: 1, unit_price: 0 }], payment_method: 'cash', cash_received: 5000 }), 'PRICE_INVALID');
+  // Exact-price branch: any whole dinar is accepted and kept (no rounding to 250).
+  f.prepare('UPDATE branches SET exact_prices = 1 WHERE id = 2').run();
+  const ex = core.checkout(f, link, { items: [{ product_id: p, quantity: 1, unit_price: 3101 }], payment_method: 'cash', cash_received: 3101 });
+  assert.equal(core.getInvoice(f, ex.id).grand_total, 3101);
+  assert.equal((f.prepare('SELECT selling_price s FROM batches WHERE product_id = ?').get(p) as any).s, 3101);
+  const ex2 = core.checkout(f, link, { items: [{ product_id: p, quantity: 1 }], payment_method: 'cash', cash_received: 3101 });
+  assert.equal(core.getInvoice(f, ex2.id).grand_total, 3101); // not rounded back to 3,000
+  f.prepare('UPDATE branches SET exact_prices = 0 WHERE id = 2').run();
   // Switching the branch back to fixed prices blocks it again.
   f.prepare('UPDATE branches SET flexible_prices = 0 WHERE id = 2').run();
   throwsCode(() => core.checkout(f, link, { items: [{ product_id: p, quantity: 1, unit_price: 5000 }], payment_method: 'cash', cash_received: 5000 }), 'FORBIDDEN');

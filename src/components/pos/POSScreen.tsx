@@ -8,7 +8,7 @@ import { api, qs } from '../../lib/api';
 import { iqd, parseNum, stockText } from '../../lib/format';
 import type { CartLine, Product } from '../../types/pharmacy';
 import { Badge, Empty, Modal, Skeleton, useAction, useDebounced, useLoad, useToast } from '../common/ui';
-import { NOTE_STEP, roundNote, checkDiscount, discountCap } from '../../lib/discount';
+import { NOTE_STEP, roundPrice, checkDiscount, discountCap } from '../../lib/discount';
 import { ThermalReceiptModal } from '../common/ThermalReceiptModal';
 import { ShiftDialog } from '../common/Shell';
 import { AlternativeMedicineModal } from './AlternativeMedicineModal';
@@ -23,6 +23,9 @@ export default function POSScreen({ onSold }: { onSold: () => void }) {
   const { shift, refresh, user, branch } = useAuth();
   // Flexible prices: in a branch where the admin switched it on (Link), staff can type the price for each line.
   const flexible = !!branch?.flexible_prices;
+  // Exact prices: whole dinars (1, 2, 1,237 …) instead of rounding to 250 IQD notes.
+  const exact = !!branch?.exact_prices;
+  const okPrice = (n: number) => n > 0 && (exact || n % NOTE_STEP === 0);
   // This user's discount ceiling (% set by the admin; the server checks it again on every sale).
   const discLimit = useLoad(() => api.get('/pos/discount-limit'), [user?.id]);
   const { toast } = useToast();
@@ -60,10 +63,10 @@ export default function POSScreen({ onSold }: { onSold: () => void }) {
   const tpsOf = (p: Product) => Math.max(1, p.tablets_per_sheet ?? 1);
   const unitsOf = (p: Product): U[] => ['pack', ...(sppOf(p) > 1 ? ['sheet' as U] : []), ...(tpsOf(p) > 1 ? ['tablet' as U] : [])];
   const sizeOf = (p: Product, u: U) => (u === 'pack' ? sppOf(p) * tpsOf(p) : u === 'sheet' ? tpsOf(p) : 1);
-  // Same rule as the server: every price is payable in notes (rounded to 250 IQD).
-  const priceOf = (p: Product, u: U) => roundNote(u === 'pack' ? (p.price ?? 0)
+  // Same rule as the server: 250 IQD notes, or whole dinars in an exact-price branch.
+  const priceOf = (p: Product, u: U) => roundPrice(u === 'pack' ? (p.price ?? 0)
     : u === 'sheet' ? (p.sheet_price ?? (p.price ?? 0) / sppOf(p))
-    : (p.tablet_price ?? (p.price ?? 0) / (sppOf(p) * tpsOf(p))));
+    : (p.tablet_price ?? (p.price ?? 0) / (sppOf(p) * tpsOf(p))), exact);
   const availOf = (p: Product, u: U) => (u === 'pack' ? (p.stock ?? 0)
     : Math.floor(((p.stock ?? 0) * sppOf(p) * tpsOf(p) + (p.loose ?? 0)) / sizeOf(p, u)));
 
@@ -113,7 +116,7 @@ export default function POSScreen({ onSold }: { onSold: () => void }) {
   const setPrice = (k: string, price: number) => patch({
     lines: cart.lines.map((l) => (lkey(l) === k ? { ...l, unit_price: Math.max(0, price) } : l)),
   });
-  const badPrice = flexible && cart.lines.some((l) => l.unit_price <= 0 || l.unit_price % 250 !== 0);
+  const badPrice = flexible && cart.lines.some((l) => !okPrice(l.unit_price));
 
   const subtotal = cart.lines.reduce((s, l) => s + l.unit_price * l.quantity, 0);
   // Discount: dinars only, 250 IQD steps, up to subtotal × role % rounded down to 250. Closed while the cap is 0.
@@ -211,7 +214,7 @@ export default function POSScreen({ onSold }: { onSold: () => void }) {
       const found = await api.get(`/products?${qs({ q: it.brand_name, size: 20 })}`);
       const p: Product | undefined = found.rows.find((x: Product) => x.id === it.product_id);
       if (!p || (p.stock ?? 0) <= 0) { toast(`${it.brand_name}: ${t('out_of_stock')}`, 'error'); continue; }
-      lines.push({ key: `${p.id}:pack`, unit: 'pack', product_id: p.id, name: p.brand_name, dosage: p.dosage, unit_price: roundNote(p.price ?? 0), list_price: roundNote(p.price ?? 0), quantity: Math.min(it.quantity, p.stock ?? 0), max: p.stock ?? 0 });
+      lines.push({ key: `${p.id}:pack`, unit: 'pack', product_id: p.id, name: p.brand_name, dosage: p.dosage, unit_price: roundPrice(p.price ?? 0, exact), list_price: roundPrice(p.price ?? 0, exact), quantity: Math.min(it.quantity, p.stock ?? 0), max: p.stock ?? 0 });
     }
     patch({ lines, prescriptionId: id });
     setShowRx(false);
@@ -309,7 +312,7 @@ export default function POSScreen({ onSold }: { onSold: () => void }) {
                       <button className="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 flex items-center justify-center" onClick={() => setQty(lkey(l), l.quantity + 1)}><Plus size={14} /></button>
                       {flexible && <span className="text-xs text-slate-500 ms-2">×</span>}
                       {flexible && (
-                        <input className={`w-20 text-center text-sm font-bold border rounded-lg py-1 ${l.unit_price <= 0 || l.unit_price % 250 !== 0 ? 'border-red-400 bg-red-50' : l.list_price !== undefined && l.unit_price !== l.list_price ? 'border-amber-400 bg-amber-50' : ''}`}
+                        <input className={`w-20 text-center text-sm font-bold border rounded-lg py-1 ${!okPrice(l.unit_price) ? 'border-red-400 bg-red-50' : l.list_price !== undefined && l.unit_price !== l.list_price ? 'border-amber-400 bg-amber-50' : ''}`}
                           inputMode="numeric" title={t('price_at_till')} value={l.unit_price}
                           onFocus={(e) => e.target.select()} onChange={(e) => setPrice(lkey(l), parseNum(e.target.value))} />
                       )}

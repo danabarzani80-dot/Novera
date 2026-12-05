@@ -62,6 +62,8 @@ export function openDatabase(file: string): DB {
   db.transaction(() => {
     // Per-branch switch: may staff type a different price at the till? Off by default (Novera stays fixed).
     addCol('branches', 'flexible_prices', 'INTEGER NOT NULL DEFAULT 0');
+    // Per-branch switch: exact prices in whole dinars (1, 2, 1,237 …) instead of rounding to 250 IQD notes.
+    addCol('branches', 'exact_prices', 'INTEGER NOT NULL DEFAULT 0');
     for (const t of ['suppliers', 'customers', 'expenses', 'rtv']) {
       if (addCol(t, 'branch_id', 'INTEGER')) db.prepare(`UPDATE ${t} SET branch_id = ?`).run(first);
     }
