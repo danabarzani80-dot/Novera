@@ -9,7 +9,7 @@ import Database from 'better-sqlite3';
 import { DATA_DIR, DB_FILE, closeDb, getDb, openDatabase, setDb } from '../db/database';
 import { can, type Module, type Role, type SessionUser } from '../types/pharmacy';
 import * as core from './core';
-import { roundNote } from '../lib/discount';
+import { roundPrice } from '../lib/discount';
 import { BizError, assertBranch, audit, daysLeft, expiryStatus, nowIso, todayStr } from './core';
 
 declare module 'express-serve-static-core' {
@@ -129,7 +129,7 @@ export function createRouter() {
   r.get('/auth/me', wrap((req) => {
     const name = (db().prepare("SELECT value FROM settings WHERE key='pharmacy_name'").get() as any)?.value ?? '';
     const shift = core.activeShift(db(), req.user!.id) ?? null;
-    const branch = db().prepare('SELECT id, name, flexible_prices FROM branches WHERE id = ?').get(branchOf(req)) as any;
+    const branch = db().prepare('SELECT id, name, flexible_prices, exact_prices FROM branches WHERE id = ?').get(branchOf(req)) as any;
     const branches = canSwitchBranch(req) ? db().prepare('SELECT id, name FROM branches ORDER BY id').all() : [];
     return { user: req.user, pharmacyName: displayName(branchOf(req)), settingsPharmacyName: name, branch, branches, shift };
   }));
@@ -260,15 +260,15 @@ export function createRouter() {
   };
   r.get('/barcode/next', need('products'), wrap(() => ({ barcode: ean13() })));
 
-  const productFields = (b: any) => ({
+  const productFields = (b: any, exact = false) => ({
     barcode: String(b.barcode ?? '').trim() || null, brand_name: String(b.brand_name ?? '').trim(), generic_name: b.generic_name || null,
     category: b.category || null, manufacturer: b.manufacturer || null, dosage: b.dosage || null, form: b.form || null,
     unit: b.unit || 'tablet', shelf_rack: b.shelf_rack || null, is_rx: b.is_rx ? 1 : 0, reorder_level: int(b.reorder_level ?? 10),
     supplier_id: b.supplier_id ? int(b.supplier_id) : null,
     sheets_per_pack: Math.max(1, int(b.sheets_per_pack) || 1),
-    sheet_price: b.sheet_price !== undefined && b.sheet_price !== null && String(b.sheet_price) !== '' && int(b.sheet_price) > 0 ? roundNote(int(b.sheet_price)) : null,
+    sheet_price: b.sheet_price !== undefined && b.sheet_price !== null && String(b.sheet_price) !== '' && int(b.sheet_price) > 0 ? roundPrice(int(b.sheet_price), exact) : null,
     tablets_per_sheet: Math.max(1, int(b.tablets_per_sheet) || 1),
-    tablet_price: b.tablet_price !== undefined && b.tablet_price !== null && String(b.tablet_price) !== '' && int(b.tablet_price) > 0 ? roundNote(int(b.tablet_price)) : null,
+    tablet_price: b.tablet_price !== undefined && b.tablet_price !== null && String(b.tablet_price) !== '' && int(b.tablet_price) > 0 ? roundPrice(int(b.tablet_price), exact) : null,
   });
   // Sheet/tablet prices, reorder level and usual supplier belong to the branch, not the shared catalogue.
   const saveBranchFields = (productId: number, branchId: number, f: ReturnType<typeof productFields>) => {
@@ -283,7 +283,7 @@ export function createRouter() {
   const dupBarcode = (e: any) => { if (String(e?.code).startsWith('SQLITE_CONSTRAINT')) throw new BizError('This barcode is already used by another medicine.'); throw e; };
 
   r.post('/products', need('products'), wrap((req) => {
-    const f = productFields(req.body);
+    const f = productFields(req.body, core.isExactBranch(db(), branchOf(req)));
     if (!f.brand_name) throw new BizError('Brand name is required.');
     if (!f.barcode) f.barcode = ean13();
     try {
@@ -295,7 +295,7 @@ export function createRouter() {
     } catch (e) { return dupBarcode(e); }
   }));
   r.put('/products/:id', need('products'), wrap((req) => {
-    const f = productFields(req.body);
+    const f = productFields(req.body, core.isExactBranch(db(), branchOf(req)));
     if (!f.brand_name) throw new BizError('Brand name is required.');
     if (!f.barcode) f.barcode = ean13();
     const before = db().prepare(`SELECT p.*, pb.sheet_price, pb.tablet_price, COALESCE(pb.reorder_level, p.reorder_level) reorder_level, pb.supplier_id
@@ -352,7 +352,7 @@ export function createRouter() {
     const before = db().prepare('SELECT * FROM batches WHERE id = ? AND branch_id = ?').get(req.params.id, branchOf(req)) as any;
     if (!before) throw new BizError('Batch not found.', 'NOT_FOUND', 404);
     if (int(req.body.selling_price) < 0) throw new BizError('Price cannot be negative.');
-    const sp = roundNote(int(req.body.selling_price)); // payable in notes: nearest 250 IQD
+    const sp = roundPrice(int(req.body.selling_price), core.isExactBranch(db(), branchOf(req))); // 250 IQD notes, or whole dinars in an exact-price branch
     db().prepare('UPDATE batches SET selling_price = ? WHERE id = ?').run(sp, before.id);
     audit(db(), actor(req), 'products', 'PRICE_CHANGE', { batch: before.id, before: before.selling_price, after: sp });
     return { ok: true };
@@ -534,8 +534,11 @@ export function createRouter() {
     if (!before) throw new BizError('Branch not found.', 'NOT_FOUND', 404);
     // Flexible prices (staff may type the price at the till) can only be switched by the admin.
     const flex = req.body.flexible_prices === undefined || !isAdmin(req) ? before.flexible_prices : (req.body.flexible_prices ? 1 : 0);
-    db().prepare('UPDATE branches SET name=?, address=?, phone=?, flexible_prices=? WHERE id=?').run(req.body.name, req.body.address || null, req.body.phone || null, flex, req.params.id);
-    audit(db(), actor(req), 'branches', 'BRANCH_UPDATE', { id: req.params.id, ...(flex !== before.flexible_prices ? { flexible_prices: { before: before.flexible_prices, after: flex } } : {}) });
+    const exact = req.body.exact_prices === undefined || !isAdmin(req) ? before.exact_prices : (req.body.exact_prices ? 1 : 0);
+    db().prepare('UPDATE branches SET name=?, address=?, phone=?, flexible_prices=?, exact_prices=? WHERE id=?').run(req.body.name, req.body.address || null, req.body.phone || null, flex, exact, req.params.id);
+    audit(db(), actor(req), 'branches', 'BRANCH_UPDATE', { id: req.params.id,
+      ...(flex !== before.flexible_prices ? { flexible_prices: { before: before.flexible_prices, after: flex } } : {}),
+      ...(exact !== before.exact_prices ? { exact_prices: { before: before.exact_prices, after: exact } } : {}) });
     return { ok: true };
   }));
 
