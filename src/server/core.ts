@@ -1,5 +1,5 @@
 import type { DB } from '../db/database';
-import { DISCOUNT_ROLES, NOTE_STEP, roundNote, checkDiscount, cleanPct, discountCap, discountSettingKey, type DiscountRole } from '../lib/discount';
+import { DISCOUNT_ROLES, NOTE_STEP, roundPrice, checkDiscount, cleanPct, discountCap, discountSettingKey, type DiscountRole } from '../lib/discount';
 
 export class BizError extends Error {
   status: number;
@@ -108,7 +108,9 @@ export function checkout(db: DB, actor: Actor, input: CheckoutInput) {
     type Line = { product_id: number; batch_id: number; quantity: number; unit_price: number; purchase_price: number; total: number; sale_unit: Unit; unit_size: number; pack_size: number };
     const lines: Line[] = [];
     // Flexible prices: only in a branch where the admin has switched it on (Link while its prices are being checked).
-    const flexible = !!(db.prepare('SELECT flexible_prices f FROM branches WHERE id = ?').get(actor.branch_id) as any)?.f;
+    const branchRow = db.prepare('SELECT flexible_prices f, exact_prices e FROM branches WHERE id = ?').get(actor.branch_id) as any;
+    const flexible = !!branchRow?.f;
+    const exact = !!branchRow?.e; // whole-dinar prices instead of 250 IQD notes
     const priceChanges: { product_id: number; unit: string; list_price: number; sold_price: number }[] = [];
     // Aggregate requested quantity per product + unit (+ explicit batch). Quantity is in the chosen unit.
     const wanted = new Map<string, { product_id: number; batch_id?: number; quantity: number; unit_price?: number; unit: Unit }>();
@@ -123,7 +125,7 @@ export function checkout(db: DB, actor: Actor, input: CheckoutInput) {
         if (!flexible) throw new BizError('Prices cannot be changed at the till. Use a discount within your limit instead.', 'FORBIDDEN', 403);
         override = Number(it.unit_price);
         if (!Number.isInteger(override) || override <= 0) throw new BizError('Price must be a whole amount above zero.', 'PRICE_INVALID');
-        if (override % NOTE_STEP !== 0) throw new BizError(`Price must be in steps of ${NOTE_STEP} IQD.`, 'PRICE_INVALID');
+        if (!exact && override % NOTE_STEP !== 0) throw new BizError(`Price must be in steps of ${NOTE_STEP} IQD.`, 'PRICE_INVALID');
       }
       const key = `${it.product_id}:${it.batch_id ?? ''}:${unit}`;
       const w = wanted.get(key);
@@ -155,10 +157,10 @@ export function checkout(db: DB, actor: Actor, input: CheckoutInput) {
         const fromLoose = Math.min(need, x.loose); x.loose -= fromLoose; need -= fromLoose;
         if (need > 0) { const open = Math.ceil(need / pack); x.packs -= open; x.loose += open * pack - need; }
       };
-      // Every price is payable in notes: pack, sheet and tablet prices are rounded to 250 IQD.
-      const defaultPrice = (b: any) => roundNote(unit === 'pack' ? b.selling_price
+      // Pack, sheet and tablet prices are rounded to 250 IQD notes, or to whole dinars in an exact-price branch.
+      const defaultPrice = (b: any) => roundPrice(unit === 'pack' ? b.selling_price
         : unit === 'sheet' ? (product.sheet_price ?? b.selling_price / spp)
-        : (product.tablet_price ?? b.selling_price / pack));
+        : (product.tablet_price ?? b.selling_price / pack), exact);
       const priceOf = (b: any) => w.unit_price ?? defaultPrice(b);
       const costOf = (b: any) => (b.purchase_price * size) / pack;
       const push = (b: any, n: number) => {
@@ -362,10 +364,15 @@ export function createSalesReturn(db: DB, actor: Actor, input: { invoice_id: num
   })();
 }
 
+/** Does this branch use exact whole-dinar prices instead of 250 IQD notes? */
+export function isExactBranch(db: DB, branchId: number): boolean {
+  return !!(db.prepare('SELECT exact_prices e FROM branches WHERE id = ?').get(branchId) as any)?.e;
+}
+
 // ───────────────────────── Purchasing ─────────────────────────
 export interface PurchaseItemInput { product_id: number; batch_number?: string; expiry_date?: string; quantity: number; cost_price: number; margin_pct?: number; selling_price: number }
 
-function savePurchaseItems(db: DB, id: number, items: PurchaseItemInput[]) {
+function savePurchaseItems(db: DB, id: number, items: PurchaseItemInput[], exact = false) {
   db.prepare('DELETE FROM purchase_invoice_items WHERE purchase_invoice_id = ?').run(id);
   let total = 0;
   for (const it of items) {
@@ -374,7 +381,7 @@ function savePurchaseItems(db: DB, id: number, items: PurchaseItemInput[]) {
     if (c < 0) throw new BizError('Cost price cannot be negative.');
     total += q * c;
     db.prepare(`INSERT INTO purchase_invoice_items (purchase_invoice_id,product_id,batch_number,expiry_date,quantity,cost_price,margin_pct,selling_price)
-      VALUES (?,?,?,?,?,?,?,?)`).run(id, it.product_id, it.batch_number || null, it.expiry_date || null, q, c, Number(it.margin_pct) || 0, roundNote(int(it.selling_price)));
+      VALUES (?,?,?,?,?,?,?,?)`).run(id, it.product_id, it.batch_number || null, it.expiry_date || null, q, c, Number(it.margin_pct) || 0, roundPrice(int(it.selling_price), exact));
   }
   db.prepare('UPDATE purchase_invoices SET total_cost = ? WHERE id = ?').run(total, id);
   return total;
@@ -394,7 +401,8 @@ export function savePurchase(db: DB, actor: Actor, input: { id?: number; supplie
       id = Number(db.prepare('INSERT INTO purchase_invoices (supplier_id,invoice_number,payment_type,user_id,branch_id,created_at) VALUES (?,?,?,?,?,?)')
         .run(input.supplier_id, input.invoice_number || null, input.payment_type, actor.id, actor.branch_id, nowIso()).lastInsertRowid);
     }
-    savePurchaseItems(db, id, input.items || []);
+    const exact = isExactBranch(db, actor.branch_id);
+    savePurchaseItems(db, id, input.items || [], exact);
     if (input.approve) {
       if (!input.items?.length) throw new BizError('Add at least one medicine before approving.');
       for (const it of input.items) {
@@ -404,10 +412,10 @@ export function savePurchase(db: DB, actor: Actor, input: { id?: number; supplie
           .get(it.product_id, actor.branch_id, it.batch_number, it.expiry_date) as any;
         if (ex) {
           db.prepare('UPDATE batches SET quantity = quantity + ?, purchase_price = ?, selling_price = ? WHERE id = ?')
-            .run(int(it.quantity), int(it.cost_price), roundNote(int(it.selling_price)), ex.id);
+            .run(int(it.quantity), int(it.cost_price), roundPrice(int(it.selling_price), exact), ex.id);
         } else {
           db.prepare('INSERT INTO batches (product_id,branch_id,batch_number,expiry_date,quantity,purchase_price,selling_price) VALUES (?,?,?,?,?,?,?)')
-            .run(it.product_id, actor.branch_id, it.batch_number, it.expiry_date, int(it.quantity), int(it.cost_price), roundNote(int(it.selling_price)));
+            .run(it.product_id, actor.branch_id, it.batch_number, it.expiry_date, int(it.quantity), int(it.cost_price), roundPrice(int(it.selling_price), exact));
         }
       }
       db.prepare("UPDATE purchase_invoices SET status='approved', approved_at=? WHERE id=?").run(nowIso(), id);
