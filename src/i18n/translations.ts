@@ -448,6 +448,8 @@ export const dictionary: Record<string, T> = {
   price_at_till: ['Price', 'نرخ', 'السعر'],
   err_price_step: ['Each price must be above zero and in steps of 250 IQD.', 'هەر نرخێک دەبێت لە سەرووی سفر بێت و بە هەنگاوی ٢٥٠ دینار بێت.', 'يجب أن يكون كل سعر أكبر من صفر وبخطوات 250 دينار.'],
   flexible_prices: ['Staff can change prices at the till', 'کارمەندان دەتوانن نرخ لە کاشێر بگۆڕن', 'يمكن للموظفين تغيير الأسعار عند الدفع'],
+  exact_prices: ['Exact prices (whole dinars)', 'نرخی ورد (دینار بە دینار)', 'أسعار دقيقة (بالدينار)'],
+  exact_prices_hint: ['Prices can be any whole dinar (1, 2, 1,237 …) instead of rounding to 250 IQD.', 'نرخ دەتوانێت هەر دینارێک بێت (١، ٢، ١٢٣٧ …) لە جیاتی خڕکردنەوە بۆ ٢٥٠ دینار.', 'يمكن أن يكون السعر أي دينار صحيح (1، 2، 1237 …) بدلاً من التقريب إلى 250 دينار.'],
   flexible_prices_hint: ['Use while this branch\'s prices are being checked. Every changed price is saved in the audit log.', 'بەکاری بهێنە تا نرخەکانی ئەم لقە پشکنین دەکرێن. هەر نرخێکی گۆڕاو لە تۆماری چاودێری پاشەکەوت دەکرێت.', 'استخدمه أثناء مراجعة أسعار هذا الفرع. يُحفظ كل سعر مُعدّل في سجل التدقيق.'],
   switch_branch: ['Switch branch', 'گۆڕینی لق', 'تبديل الفرع'],
   add_branch: ['Add branch', 'زیادکردنی لق', 'إضافة فرع'],
