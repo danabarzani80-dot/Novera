@@ -369,6 +369,17 @@ export function createRouter() {
     audit(db(), actor(req), 'products', 'EXPIRY_CHANGE', { batch: before.id, product: before.product_id, before: before.expiry_date, after: d });
     return { ok: true };
   }));
+  // Admin only: fix a batch's cost (purchase price per pack), e.g. after a pack size change. Audited with old and new cost.
+  r.put('/batches/:id/cost', need('products'), wrap((req) => {
+    if (!isAdmin(req)) throw new BizError('Only the admin can change a cost.', 'FORBIDDEN', 403);
+    const before = db().prepare('SELECT * FROM batches WHERE id = ? AND branch_id = ?').get(req.params.id, branchOf(req)) as any;
+    if (!before) throw new BizError('Batch not found.', 'NOT_FOUND', 404);
+    const c = int(req.body.purchase_price);
+    if (!(c >= 0)) throw new BizError('Cost cannot be negative.');
+    db().prepare('UPDATE batches SET purchase_price = ? WHERE id = ?').run(c, before.id);
+    audit(db(), actor(req), 'products', 'COST_CHANGE', { batch: before.id, product: before.product_id, before: before.purchase_price, after: c });
+    return { ok: true };
+  }));
   r.get('/batches', need('pos', 'products', 'adjust', 'expiry', 'receive', 'rtv', 'transfers', 'supplier'), wrap((req) => {
     const q = `%${normCode(req.query.q)}%`;
     const supplier = int(req.query.supplier_id);
