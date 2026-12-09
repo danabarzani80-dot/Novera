@@ -313,6 +313,8 @@ export const dictionary: Record<string, T> = {
   system_qty: ['System qty', 'بڕی سیستەم', 'كمية النظام'],
   counted_qty: ['Counted qty', 'بڕی ژمێردراو', 'الكمية المعدودة'],
   difference: ['Difference', 'جیاوازی', 'الفرق'],
+  edit_expiry: ['Edit expiry date', 'گۆڕینی بەرواری بەسەرچوون', 'تعديل تاريخ الانتهاء'],
+  edit_expiry_prompt: ['New expiry date for {name} (YYYY-MM-DD):', 'بەرواری بەسەرچوونی نوێ بۆ {name} (ساڵ-مانگ-ڕۆژ):', 'تاريخ الانتهاء الجديد لـ {name} (سنة-شهر-يوم):'],
   edit_opening_prompt: ['New opening balance (IQD, steps of 250):', 'باڵانسی سەرەتای نوێ (دینار، هەنگاوی 250):', 'رصيد الافتتاح الجديد (دينار، بخطوات 250):'],
   counted_packs: ['Full packs counted', 'پاکێتی تەواوی ژمێردراو', 'العلب الكاملة المعدودة'],
   counted_loose_sheets: ['Loose sheets (opened pack)', 'شریتی کراوە (پاکێتی کراوە)', 'أشرطة مفتوحة (علبة مفتوحة)'],
