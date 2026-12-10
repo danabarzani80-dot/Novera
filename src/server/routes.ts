@@ -64,6 +64,16 @@ function needAuth(req: Request, _res: Response, next: NextFunction) {
     next(e instanceof BizError ? e : new BizError('Please sign in.', 'UNAUTHENTICATED', 401));
   }
 }
+/** For the beauty center app: the signed-in POS admin on this request, or null. */
+export function posAdminOf(req: Request): { id: number; name: string } | null {
+  const token = req.cookies?.token;
+  if (!token) return null;
+  try {
+    const p = jwt.verify(token, secret()) as { id: number };
+    const u = getDb().prepare("SELECT id,name FROM users WHERE id = ? AND active = 1 AND role = 'super_admin'").get(p.id) as any;
+    return u ? { id: u.id, name: u.name } : null;
+  } catch { return null; }
+}
 const need = (...mods: Module[]) => (req: Request, _res: Response, next: NextFunction) =>
   mods.some((m) => can(req.user!.role, m)) ? next() : next(new BizError('You do not have permission for this action.', 'FORBIDDEN', 403));
 
