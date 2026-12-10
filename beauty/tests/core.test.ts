@@ -99,4 +99,14 @@ test('audit log cannot be edited or deleted; permissions by role', () => {
   assert.equal(core.can('employee', 'customers'), false);
 });
 
+test('only the owner can change or remove saved records', () => {
+  for (const p of ['records.edit', 'sales.void', 'payments.void', 'expenses.void'] as const) {
+    assert.equal(core.can('owner', p), true, p);
+    for (const r of ['manager', 'receptionist', 'employee'] as const) assert.equal(core.can(r, p), false, r + ' ' + p);
+  }
+  // Others can still add new records.
+  assert.equal(core.can('manager', 'services.edit'), true);
+  assert.equal(core.can('receptionist', 'customers'), true);
+});
+
 console.log(`${passed} tests passed`);
