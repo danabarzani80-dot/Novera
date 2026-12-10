@@ -51,8 +51,12 @@ const validPassword = (p: unknown) => typeof p === 'string' && p.length >= 8;
 // Simple brute-force guard on sign-in.
 const fails = new Map<string, { n: number; until: number }>();
 
-export function createRouter() {
+/** Optional check supplied by the host server: true when the request carries a signed-in Novera POS admin. */
+export type RouterOptions = { posAdmin?: (req: Request) => { id: number; name: string } | null };
+
+export function createRouter(opts: RouterOptions = {}) {
   const r = express.Router();
+  const posAdmin = (req: Request) => { try { return opts.posAdmin?.(req) ?? null; } catch { return null; } };
 
   // ───── Auth (no demo accounts: the owner account is created on first run) ─────
   r.get('/auth/status', wrap(() => ({ needsSetup: (db().prepare('SELECT COUNT(*) c FROM users').get() as any).c === 0, name: setting('business_name') })));
@@ -79,6 +83,24 @@ export function createRouter() {
     }
     fails.delete(key); issue(res, u.id);
     audit(db(), { id: u.id, name: u.name, role: u.role }, 'LOGIN', 'user', u.id, null);
+    return { ok: true };
+  }));
+  // Forgotten password: only a signed-in Novera POS admin (the business owner) can set a new one. Audited.
+  r.get('/auth/recover', wrap((req) => {
+    const a = posAdmin(req);
+    if (!a) return { allowed: false };
+    return { allowed: true, by: a.name, users: db().prepare("SELECT username,name,role FROM users WHERE active=1 ORDER BY role='owner' DESC, name").all() };
+  }));
+  r.post('/auth/recover', wrap((req) => {
+    const a = posAdmin(req);
+    if (!a) throw new BizError('Sign in to the Novera POS as the admin first.', 'FORBIDDEN', 403);
+    const username = String(req.body?.username ?? '').toLowerCase();
+    const u = db().prepare('SELECT id,name,role FROM users WHERE username=? AND active=1').get(username) as any;
+    if (!u) throw new BizError('No active account with that username.', 'NOT_FOUND', 404);
+    if (!validPassword(req.body?.password)) throw new BizError('New password must be at least 8 characters.');
+    db().prepare('UPDATE users SET password_hash=? WHERE id=?').run(bcrypt.hashSync(req.body.password, 10), u.id);
+    for (const k of [...fails.keys()]) if (k.startsWith(username + '|')) fails.delete(k);
+    audit(db(), null, 'PASSWORD_RECOVER', 'user', u.id, { username, by_pos_admin: a.name, by_pos_admin_id: a.id });
     return { ok: true };
   }));
   r.post('/auth/logout', wrap((_req, res) => { res.clearCookie(COOKIE, { path: BASE }); return { ok: true }; }));
