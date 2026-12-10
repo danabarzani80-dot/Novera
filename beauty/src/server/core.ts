@@ -70,15 +70,20 @@ export function customerBalance(db: DB, customerId: number): number {
 export function saveCustomer(db: DB, a: Actor, b: any) {
   const name = text(b.name, 120);
   if (!name) throw new BizError('Customer name is required.');
-  const f = [name, text(b.phone, 40), text(b.gender, 10), isDate(b.birth_date) ? b.birth_date : null, text(b.notes, 2000), text(b.preferences, 1000)];
+  const ids = [...new Set((Array.isArray(b.service_ids) ? b.service_ids : []).map((x: unknown) => int(x)).filter((x: number) => x > 0))] as number[];
+  for (const sid of ids) if (!db.prepare('SELECT 1 FROM services WHERE id=?').get(sid)) throw new BizError('Unknown service.');
+  const before = b.id ? db.prepare('SELECT * FROM customers WHERE id=?').get(b.id) as any : null;
+  if (b.id && !before) throw new BizError('Customer not found.', 'NOT_FOUND', 404);
+  // Date of birth is no longer asked for; an existing one is kept as it was.
+  const birth = b.birth_date === undefined ? before?.birth_date ?? null : isDate(b.birth_date) ? b.birth_date : null;
+  const prefs = b.preferences === undefined ? before?.preferences ?? null : text(b.preferences, 1000);
+  const f = [name, text(b.phone, 40), text(b.gender, 10), birth, text(b.notes, 2000), prefs, JSON.stringify(ids)];
   if (b.id) {
-    const before = db.prepare('SELECT * FROM customers WHERE id=?').get(b.id);
-    if (!before) throw new BizError('Customer not found.', 'NOT_FOUND', 404);
-    db.prepare('UPDATE customers SET name=?,phone=?,gender=?,birth_date=?,notes=?,preferences=? WHERE id=?').run(...f, b.id);
+    db.prepare('UPDATE customers SET name=?,phone=?,gender=?,birth_date=?,notes=?,preferences=?,service_ids=? WHERE id=?').run(...f, b.id);
     audit(db, a, 'CUSTOMER_UPDATE', 'customer', int(b.id), { before, after: f });
     return { id: int(b.id) };
   }
-  const id = Number(db.prepare('INSERT INTO customers (name,phone,gender,birth_date,notes,preferences,created_at) VALUES (?,?,?,?,?,?,?)').run(...f, nowIso()).lastInsertRowid);
+  const id = Number(db.prepare('INSERT INTO customers (name,phone,gender,birth_date,notes,preferences,service_ids,created_at) VALUES (?,?,?,?,?,?,?,?)').run(...f, nowIso()).lastInsertRowid);
   audit(db, a, 'CUSTOMER_CREATE', 'customer', id, { name });
   return { id };
 }

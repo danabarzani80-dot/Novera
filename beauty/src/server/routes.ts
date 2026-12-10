@@ -136,7 +136,8 @@ export function createRouter(opts: RouterOptions = {}) {
     if (!c) throw new BizError('Customer not found.', 'NOT_FOUND', 404);
     const sales = db().prepare(`SELECT s.*, (SELECT GROUP_CONCAT(name, ', ') FROM sale_items WHERE sale_id=s.id) items FROM sales s WHERE customer_id=? ORDER BY id DESC`).all(c.id);
     const payments = db().prepare('SELECT p.*, u.name user_name FROM payments p LEFT JOIN users u ON u.id=p.user_id WHERE customer_id=? ORDER BY id DESC').all(c.id);
-    return { ...c, balance: core.customerBalance(db(), c.id), sales, payments };
+    const service_names = Object.fromEntries((db().prepare('SELECT id,name FROM services').all() as any[]).map((x) => [x.id, x.name]));
+    return { ...c, balance: core.customerBalance(db(), c.id), sales, payments, service_names };
   }));
   r.post('/customers', need('customers', 'sales'), wrap((req) => core.saveCustomer(db(), me(req), req.body)));
   r.put('/customers/:id', need('customers'), wrap((req) => core.saveCustomer(db(), me(req), { ...req.body, id: int(req.params.id) })));
