@@ -75,6 +75,8 @@ function AuthScreen({ needsSetup, onDone }: { needsSetup: boolean; onDone: () =>
   const toast = useToast();
   const [f, setF] = useState({ name: '', username: '', password: '' });
   const [busy, setBusy] = useState(false);
+  const [recover, setRecover] = useState(false);
+  if (recover) return <RecoverScreen onBack={() => setRecover(false)} />;
   const submit = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true);
     try { await api.post(needsSetup ? '/auth/setup' : '/auth/login', f); onDone(); } catch (err: any) { toast(err.message, 'err'); } finally { setBusy(false); }
@@ -91,7 +93,41 @@ function AuthScreen({ needsSetup, onDone }: { needsSetup: boolean; onDone: () =>
         <label className="block mb-4"><span className="text-xs text-stone-500">{t('password')}</span><input className="input mt-1" type="password" autoComplete={needsSetup ? 'new-password' : 'current-password'} value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} required minLength={needsSetup ? 8 : undefined} />
           {needsSetup && <span className="text-[11px] text-stone-400">{t('pw_hint')}</span>}</label>
         <button className="btn w-full" disabled={busy}>{needsSetup ? t('create') : t('sign_in')}</button>
+        {!needsSetup && <button type="button" className="w-full text-center text-xs text-stone-500 hover:text-stone-800 mt-3" onClick={() => setRecover(true)}>{t('forgot')}</button>}
       </div>
+    </form>
+  </div>;
+}
+
+function RecoverScreen({ onBack }: { onBack: () => void }) {
+  const { t } = useI18n();
+  const toast = useToast();
+  const [info, setInfo] = useState<{ allowed: boolean; by?: string; users?: { username: string; name: string; role: string }[] } | null>(null);
+  const [f, setF] = useState({ username: '', password: '' });
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { api.get('/auth/recover').then((r: any) => { setInfo(r); if (r.users?.[0]) setF((x) => ({ ...x, username: r.users[0].username })); }).catch(() => setInfo({ allowed: false })); }, []);
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault(); setBusy(true);
+    try { await api.post('/auth/recover', f); toast(t('recover_done')); onBack(); } catch (err: any) { toast(err.message, 'err'); } finally { setBusy(false); }
+  };
+  return <div className="min-h-screen flex items-center justify-center p-4">
+    <form onSubmit={submit} className="card w-full max-w-sm !p-7">
+      <div className="flex justify-end mb-2"><LangSwitch /></div>
+      <Logo size="lg" />
+      <h2 className="text-center font-semibold mt-6 mb-3">{t('recover_title')}</h2>
+      {!info ? <p className="text-center text-xs text-stone-500">{t('loading')}</p>
+        : !info.allowed ? <p className="text-sm text-stone-600 leading-relaxed">{t('recover_need_pos')}</p>
+        : <div>
+          <p className="text-xs text-stone-500 mb-4">{t('recover_as')} <b>{info.by}</b></p>
+          <label className="block mb-3"><span className="text-xs text-stone-500">{t('account')}</span>
+            <select className="input mt-1" value={f.username} onChange={(e) => setF({ ...f, username: e.target.value })}>
+              {info.users!.map((u) => <option key={u.username} value={u.username}>{u.name} ({u.username}) – {u.role}</option>)}
+            </select></label>
+          <label className="block mb-4"><span className="text-xs text-stone-500">{t('recover_pw')}</span><input className="input mt-1" type="password" autoComplete="new-password" minLength={8} required value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} />
+            <span className="text-[11px] text-stone-400">{t('pw_hint')}</span></label>
+          <button className="btn w-full" disabled={busy}>{t('save')}</button>
+        </div>}
+      <button type="button" className="w-full text-center text-xs text-stone-500 hover:text-stone-800 mt-3" onClick={onBack}>{t('back')}</button>
     </form>
   </div>;
 }

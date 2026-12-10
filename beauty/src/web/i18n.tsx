@@ -15,6 +15,13 @@ const D: Record<string, [string, string]> = {
   status: ['Status', 'دۆخ'], from: ['From', 'ژ'], to: ['To', 'بۆ'], none: ['Nothing yet', 'هێشتا چ نینە'], all: ['All', 'هەمی'],
   iqd: ['IQD', 'د.ع'],
   // auth
+  forgot: ['Forgot password?', 'پەیڤا نهێنی ژبیرکر؟'],
+  recover_title: ['Set a new password', 'پەیڤا نهێنی یا نوی دانە'],
+  recover_need_pos: ['Only the business owner can do this. Sign in to the Novera POS as admin in this browser, then come back here. Staff: ask the owner to reset your password in Staff.', 'تنێ خودانێ کاری دشێت ڤێ بکەت. ل ڤێ براوزەرێ وەک ئەدمین بچە د سیستەمێ نوڤێرا POS دا، پاشان ڤەگەڕە ئێرە. کارمەند: داخوازێ ژ خودانی بکەن پەیڤا نهێنی ل بەشێ کارمەندان بگوهۆڕیت.'],
+  recover_as: ['Signed in to the POS as', 'ل POS چوویە ژوور وەک'],
+  account: ['Account', 'هەژمار'], recover_pw: ['New password', 'پەیڤا نهێنی یا نوی'],
+  recover_done: ['Password changed. Sign in with the new password.', 'پەیڤا نهێنی هاتە گوهۆڕین. ب پەیڤا نوی بچە ژوور.'],
+  back: ['Back', 'زڤڕین'],
   sign_in: ['Sign in', 'چوونەژوور'], username: ['Username', 'ناڤێ بکارهێنەری'], password: ['Password', 'پەیڤا نهێنی'],
   setup_title: ['Create the owner account', 'هەژمارا خودانی دروست بکە'],
   setup_hint: ['First start: create your own owner account. There are no ready-made accounts.', 'دەستپێکا ئێکێ: هەژمارا خودانی بۆ خۆ دروست بکە. چ هەژمارێن ئامادە نینن.'],
