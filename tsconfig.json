@@ -5,5 +5,5 @@
     "noEmit": true, "allowImportingTsExtensions": true, "esModuleInterop": true, "resolveJsonModule": true,
     "isolatedModules": true, "types": ["node"]
   },
-  "include": ["src", "server.ts", "tests", "vite.config.ts"]
+  "include": ["src", "server.ts", "tests", "vite.config.ts", "beauty"]
 }

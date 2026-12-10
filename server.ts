@@ -4,7 +4,8 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
-import { getDb } from './src/db/database';
+import { DB_FILE, getDb } from './src/db/database';
+import { mountBeauty } from './beauty/server';
 import { createRouter } from './src/server/routes';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -17,6 +18,9 @@ export function createApp() {
   app.disable('x-powered-by');
   app.use(cookieParser());
   app.use((req, res, next) => (req.path === '/api/restore' ? next() : express.json({ limit: '2mb' })(req, res, next)));
+  // Juwankarya Sardam beauty center: separate app at /beauty, own database file next to the pharmacy's.
+  process.env.SARDAM_DATA_DIR ||= path.dirname(DB_FILE);
+  mountBeauty(app, path.join(here, 'beauty', 'dist'));
   app.use('/api', createRouter());
   app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found' }));
 
