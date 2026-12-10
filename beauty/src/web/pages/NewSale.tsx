@@ -121,7 +121,11 @@ export default function NewSale() {
       </Card>
     </div>
     {newCust && <Modal title={t('new_customer')} onClose={() => setNewCust(false)}>
-      <CustomerForm onSaved={async (id) => { setNewCust(false); await customers.reload(); setCustomerId(id); }} />
+      <CustomerForm onSaved={async (id, ids) => {
+        setNewCust(false); await customers.reload(); setCustomerId(id);
+        // Put the services picked for the new customer straight into the sale.
+        for (const sid of ids) { const sv = (services.data ?? []).find((x: any) => x.id === sid); if (sv) add('service', sv); }
+      }} />
     </Modal>}
   </div>;
 }
