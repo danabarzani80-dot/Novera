@@ -11,10 +11,12 @@ export class BizError extends Error {
 export type Perm =
   | 'dashboard' | 'customers' | 'services.view' | 'services.edit' | 'staff' | 'users' | 'sales' | 'sales.void'
   | 'sales.price' | 'payments' | 'payments.void' | 'expenses' | 'expenses.void' | 'inventory.view' | 'inventory.edit'
-  | 'reports' | 'audit' | 'settings' | 'my';
+  | 'reports' | 'audit' | 'settings' | 'my' | 'records.edit';
 const PERMS: Record<Role, Perm[]> = {
   owner: ['dashboard', 'customers', 'services.view', 'services.edit', 'staff', 'users', 'sales', 'sales.void', 'sales.price', 'payments',
-    'payments.void', 'expenses', 'expenses.void', 'inventory.view', 'inventory.edit', 'reports', 'audit', 'settings', 'my'],
+    'payments.void', 'expenses', 'expenses.void', 'inventory.view', 'inventory.edit', 'reports', 'audit', 'settings', 'my',
+    // Only the owner may change or remove anything once it is saved (customers, services, staff, products, stock counts).
+    'records.edit'],
   manager: ['dashboard', 'customers', 'services.view', 'services.edit', 'staff', 'sales', 'sales.price', 'payments', 'expenses',
     'inventory.view', 'inventory.edit', 'reports', 'my'],
   receptionist: ['customers', 'services.view', 'sales', 'payments', 'inventory.view', 'my'],
