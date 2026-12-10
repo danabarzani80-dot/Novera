@@ -1,5 +1,5 @@
 import { Area, AreaChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis, Line } from 'recharts';
-import { AlertTriangle, ArrowDownRight, ArrowUpRight, CalendarClock, Coins, Receipt, TrendingUp, Users } from 'lucide-react';
+import { AlertTriangle, BellRing, ArrowDownRight, ArrowUpRight, CalendarClock, Coins, Receipt, TrendingUp, Users } from 'lucide-react';
 import { Card, Empty, dmy, iqd, pct, short, useLoad, api } from '../lib';
 import { useI18n } from '../i18n';
 import { go } from '../App';
@@ -26,6 +26,7 @@ function Kpi({ icon: I, label, value, prev, tone, unit = true, inverse }: { icon
 export default function Dashboard() {
   const { t } = useI18n();
   const { data: d, error } = useLoad(() => api.get('/dashboard'), []);
+  const rem = useLoad(() => api.get('/reminders?scope=due').catch(() => null), []);
   if (error) return <Empty text={error} />;
   if (!d) return <Empty text={t('loading')} />;
   const c = d.current, p = d.previous;
@@ -37,6 +38,8 @@ export default function Dashboard() {
       <div><h1 className="font-display text-3xl">{t('dashboard')}</h1><p className="text-sm text-stone-500">{t('this_month')} · {dmy(d.month.first)} – {dmy(d.month.last)}</p></div>
       <div className="text-sm text-stone-600">{t('today_sales')}: <b className="tabular-nums">{iqd(d.today_sales.t)}</b> {t('iqd')} · {d.today_sales.n} {t('visits')}</div>
     </div>
+    {rem.data?.due_count > 0 && <button onClick={() => go('reminders')} className="w-full card !p-4 !bg-[#f6ecd6] flex items-center gap-3 text-start">
+      <BellRing size={20} className="text-[#8a6a1f] shrink-0" /><span className="flex-1"><b>{rem.data.due_count}</b> {t('rem_banner')}</span><span className="text-sm font-semibold text-[#8a6a1f]">{t('rem_open')} →</span></button>}
     <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 xl:grid-cols-4">
       <Kpi icon={TrendingUp} label={t('revenue')} value={c.revenue} prev={p.revenue} tone="!bg-[#fbf3e4]" />
       <Kpi icon={Receipt} label={t('expenses_k')} value={c.expenses} prev={p.expenses} tone="!bg-[#fbeef0]" inverse />

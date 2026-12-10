@@ -1,8 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
-import { BarChart3, Boxes, ClipboardList, LayoutDashboard, LogOut, Menu, Receipt, Settings, ShieldCheck, ShoppingBag, Sparkles, User, Users, Wallet, X } from 'lucide-react';
+import { BarChart3, BellRing, Boxes, ClipboardList, LayoutDashboard, LogOut, Menu, Receipt, Settings, ShieldCheck, ShoppingBag, Sparkles, User, Users, Wallet, X } from 'lucide-react';
 import { api, useToast } from './lib';
 import { useI18n } from './i18n';
 import Dashboard from './pages/Dashboard';
+import Reminders from './pages/Reminders';
 import NewSale from './pages/NewSale';
 import Sales from './pages/Sales';
 import Customers from './pages/Customers';
@@ -16,7 +17,7 @@ import SettingsPage from './pages/Settings';
 import My from './pages/My';
 
 export interface Session { user: { id: number; name: string; username: string; role: string; staff_id: number | null }; perms: string[]; business_name: string;
-  settings: { note_step: number; expense_categories: string[]; service_categories: string[]; payment_methods: string[] } }
+  settings: { note_step: number; expense_categories: string[]; service_categories: string[]; payment_methods: string[]; reminder_days: number; reminder_message: string } }
 const SessionCtx = createContext<{ s: Session; refresh: () => Promise<void> }>(null as any);
 export const useSession = () => useContext(SessionCtx);
 export const useCan = () => { const { s } = useSession(); return (p: string) => s.perms.includes(p); };
@@ -26,6 +27,7 @@ const NAV: { id: string; perm: string; icon: any; key: string }[] = [
   { id: 'new-sale', perm: 'sales', icon: Sparkles, key: 'new_sale' },
   { id: 'sales', perm: 'sales', icon: Receipt, key: 'sales' },
   { id: 'customers', perm: 'customers', icon: Users, key: 'customers' },
+  { id: 'reminders', perm: 'sales', icon: BellRing, key: 'reminders' },
   { id: 'services', perm: 'services.view', icon: ShoppingBag, key: 'services' },
   { id: 'staff', perm: 'staff', icon: User, key: 'staff' },
   { id: 'inventory', perm: 'inventory.view', icon: Boxes, key: 'inventory' },
@@ -38,7 +40,7 @@ const NAV: { id: string; perm: string; icon: any; key: string }[] = [
 const PAGES: Record<string, () => ReactNode> = {
   dashboard: () => <Dashboard />, 'new-sale': () => <NewSale />, sales: () => <Sales />, customers: () => <Customers />, services: () => <Services />,
   staff: () => <Staff />, inventory: () => <Inventory />, expenses: () => <Expenses />, reports: () => <Reports />, audit: () => <Audit />,
-  settings: () => <SettingsPage />, my: () => <My />,
+  settings: () => <SettingsPage />, my: () => <My />, reminders: () => <Reminders />,
 };
 
 const useHash = () => {

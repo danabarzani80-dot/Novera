@@ -107,7 +107,8 @@ export function createRouter(opts: RouterOptions = {}) {
 
   r.use(needAuth);
   r.get('/auth/me', wrap((req) => ({ user: me(req), perms: core.permsOf(me(req).role), business_name: setting('business_name'),
-    settings: { note_step: int(setting('note_step')), expense_categories: json('expense_categories'), service_categories: json('service_categories'), payment_methods: json('payment_methods') } })));
+    settings: { note_step: int(setting('note_step')), expense_categories: json('expense_categories'), service_categories: json('service_categories'), payment_methods: json('payment_methods'),
+      reminder_days: int(setting('reminder_days') ?? 20), reminder_message: setting('reminder_message') ?? '' } })));
   r.put('/auth/lang', wrap((req) => { db().prepare('UPDATE users SET lang=? WHERE id=?').run(['en', 'ku', 'ar'].includes(req.body?.lang) ? req.body.lang : 'en', me(req).id); return { ok: true }; }));
   r.put('/auth/password', wrap((req) => {
     const u = db().prepare('SELECT * FROM users WHERE id=?').get(me(req).id) as any;
@@ -141,6 +142,12 @@ export function createRouter(opts: RouterOptions = {}) {
   }));
   r.post('/customers', need('customers', 'sales'), wrap((req) => core.saveCustomer(db(), me(req), req.body)));
   r.put('/customers/:id', need('records.edit'), wrap((req) => core.saveCustomer(db(), me(req), { ...req.body, id: int(req.params.id) })));
+  r.delete('/customers/:id', need('records.edit'), wrap((req) => core.removeCustomer(db(), me(req), int(req.params.id))));
+
+  // ───── Next-visit reminders ─────
+  r.get('/reminders', need('sales'), wrap((req) => ({ due_count: core.remindersDue(db()), items: core.listReminders(db(), String(req.query.scope ?? 'due')) })));
+  r.post('/reminders/:id/sent', need('sales'), wrap((req) => core.markReminder(db(), me(req), int(req.params.id), 'sent')));
+  r.post('/reminders/:id/skip', need('sales'), wrap((req) => core.markReminder(db(), me(req), int(req.params.id), 'skipped', req.body?.note)));
 
   // ───── Services ─────
   r.get('/services', need('services.view', 'sales'), wrap(() => db().prepare('SELECT * FROM services WHERE active=1 ORDER BY category, name').all()
@@ -345,6 +352,12 @@ export function createRouter(opts: RouterOptions = {}) {
     const before: Record<string, unknown> = {};
     const set = (k: string, v: string) => { before[k] = setting(k); db().prepare('INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(k, v); };
     if (typeof b.business_name === 'string' && b.business_name.trim()) set('business_name', b.business_name.trim().slice(0, 100));
+    if (b.reminder_days !== undefined) {
+      const d = int(b.reminder_days);
+      if (d < 1 || d > 365) throw new BizError('Days until the next visit must be between 1 and 365.');
+      set('reminder_days', String(d));
+    }
+    if (typeof b.reminder_message === 'string' && b.reminder_message.trim()) set('reminder_message', b.reminder_message.trim().slice(0, 600));
     for (const k of ['expense_categories', 'service_categories', 'payment_methods']) if (Array.isArray(b[k])) {
       const list = [...new Set(b[k].map((x: unknown) => String(x).trim()).filter(Boolean))];
       if (k === 'expense_categories' && !list.includes('Salaries')) list.unshift('Salaries');

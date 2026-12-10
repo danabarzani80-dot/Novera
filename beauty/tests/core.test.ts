@@ -109,4 +109,53 @@ test('only the owner can change or remove saved records', () => {
   assert.equal(core.can('receptionist', 'customers'), true);
 });
 
+test('next-visit reminders: default 20 days, custom days, closed when she comes back, cancelled with the sale', () => {
+  const { db, laser, cream, cust } = fresh();
+  const a = core.createSale(db, recep, { customer_id: cust, date: '2026-12-01', items: [{ kind: 'service', ref_id: laser }] });
+  assert.equal(a.reminder?.due_date, '2026-12-21');
+  const r1 = db.prepare('SELECT * FROM reminders WHERE sale_id=?').get(a.id) as any;
+  assert.equal(r1.status, 'pending'); assert.equal(r1.services, 'Laser full body');
+  const b = core.createSale(db, recep, { customer_id: cust, date: '2026-12-05', items: [{ kind: 'service', ref_id: laser }], next_visit_days: 30 });
+  assert.equal(b.reminder?.due_date, '2027-01-04');
+  assert.equal((db.prepare('SELECT status FROM reminders WHERE id=?').get(r1.id) as any).status, 'done');
+  // Products only, or 0 days: no new reminder. Walk-in: none.
+  assert.equal(core.createSale(db, recep, { customer_id: cust, date: '2026-12-06', items: [{ kind: 'product', ref_id: cream }] }).reminder, null);
+  assert.equal(core.createSale(db, recep, { items: [{ kind: 'service', ref_id: laser }] }).reminder, null);
+  const c = core.createSale(db, recep, { customer_id: cust, date: '2026-12-07', items: [{ kind: 'service', ref_id: laser }], next_visit_days: 0 });
+  assert.equal(c.reminder, null);
+  assert.throws(() => core.createSale(db, recep, { customer_id: cust, items: [{ kind: 'service', ref_id: laser }], next_visit_days: 400 }), /365/);
+  const d = core.createSale(db, recep, { customer_id: cust, date: '2026-11-01', items: [{ kind: 'service', ref_id: laser }], next_visit_days: 10 });
+  assert.equal(core.listReminders(db, 'due').length, 1);
+  assert.equal(core.remindersDue(db), 1);
+  core.voidSale(db, owner, d.id, 'wrong');
+  assert.equal((db.prepare('SELECT status FROM reminders WHERE sale_id=?').get(d.id) as any).status, 'cancelled');
+  assert.equal(core.remindersDue(db), 0);
+});
+
+test('reminders: mark sent, skipping needs a reason, closed ones cannot be changed', () => {
+  const { db, laser, cust } = fresh();
+  core.createSale(db, recep, { customer_id: cust, date: '2026-01-01', items: [{ kind: 'service', ref_id: laser }] });
+  const [r] = core.listReminders(db, 'due') as any[];
+  assert.throws(() => core.markReminder(db, recep, r.id, 'skipped', ''), /why/);
+  core.markReminder(db, recep, r.id, 'sent');
+  assert.equal(core.remindersDue(db), 0);
+  assert.equal((core.listReminders(db, 'sent') as any[])[0].status, 'sent');
+  assert.throws(() => core.markReminder(db, recep, r.id, 'sent'), /closed/);
+});
+
+test('removing a customer: deleted if unused, hidden if she has history, blocked while she owes', () => {
+  const { db, laser, cust } = fresh();
+  const spare = core.saveCustomer(db, recep, { name: 'Duplicate' }).id;
+  assert.deepEqual(core.removeCustomer(db, owner, spare), { deleted: true });
+  assert.equal(db.prepare('SELECT 1 FROM customers WHERE id=?').get(spare), undefined);
+  const s = core.createSale(db, recep, { customer_id: cust, items: [{ kind: 'service', ref_id: laser }], paid: 25000 });
+  assert.throws(() => core.removeCustomer(db, owner, cust), /owes 25,000/);
+  core.addPayment(db, recep, { customer_id: cust, amount: 25000 });
+  assert.deepEqual(core.removeCustomer(db, owner, cust), { archived: true });
+  assert.equal((db.prepare('SELECT active FROM customers WHERE id=?').get(cust) as any).active, 0);
+  assert.equal((db.prepare('SELECT status FROM sales WHERE id=?').get(s.id) as any).status, 'completed');
+  assert.equal(core.remindersDue(db), 0);
+  assert.equal((db.prepare("SELECT COUNT(*) n FROM reminders WHERE status='pending'").get() as any).n, 0);
+});
+
 console.log(`${passed} tests passed`);
