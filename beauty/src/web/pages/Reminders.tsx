@@ -27,6 +27,8 @@ export default function Reminders() {
   const items: any[] = data?.items ?? [];
   return <div className="space-y-5">
     <PageHead title={t('reminders')} sub={t('rem_hint')} />
+    {s.settings.reminder_sender && <div className="card !p-4 !bg-[#eafaf0] text-sm flex flex-wrap gap-x-2">
+      <b>{t('send_from')}: <span dir="ltr">{s.settings.reminder_sender}</span></b><span className="text-stone-600">— {t('reminder_sender_hint')}</span></div>}
     <div className="inline-flex rounded-xl bg-[#f3ebdd] p-1 gap-1 flex-wrap">
       {tabs.map(([k, label]) => <button key={k} onClick={() => setScope(k)} className={`px-4 py-1.5 rounded-lg text-sm font-semibold ${scope === k ? 'bg-white shadow-sm' : 'text-stone-600'}`}>{label}</button>)}
     </div>
