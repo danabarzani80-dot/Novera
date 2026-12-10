@@ -14,6 +14,15 @@ export const iqd = (n: number | null | undefined) => (Math.round(Number(n) || 0)
 export const short = (n: number) => { const a = Math.abs(n); return a >= 1e6 ? (n / 1e6).toFixed(a >= 1e7 ? 1 : 2).replace(/\.?0+$/, '') + 'M' : a >= 1e3 ? Math.round(n / 1e3) + 'K' : String(Math.round(n)); };
 export const todayStr = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Baghdad' }).format(new Date());
 export const monthStart = () => todayStr().slice(0, 8) + '01';
+/** WhatsApp link for an Iraqi number (07xx… / 7xx… / 964…) with the message filled in. */
+export function waLink(phone: string | null | undefined, msg: string): string | null {
+  let d = String(phone ?? '').replace(/\D/g, '');
+  if (d.startsWith('00')) d = d.slice(2);
+  if (d.startsWith('0')) d = '964' + d.slice(1);
+  else if (d.length === 10 && d.startsWith('7')) d = '964' + d;
+  if (d.length < 11) return null;
+  return `https://wa.me/${d}?text=${encodeURIComponent(msg)}`;
+}
 export const dmy = (d?: string | null) => (d ? d.slice(0, 10).split('-').reverse().join('/') : '–');
 export const pct = (a: number, b: number) => (b ? Math.round(((a - b) / Math.abs(b)) * 100) : null);
 
