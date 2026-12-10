@@ -17,7 +17,7 @@ import SettingsPage from './pages/Settings';
 import My from './pages/My';
 
 export interface Session { user: { id: number; name: string; username: string; role: string; staff_id: number | null }; perms: string[]; business_name: string;
-  settings: { note_step: number; expense_categories: string[]; service_categories: string[]; payment_methods: string[]; reminder_days: number; reminder_message: string } }
+  settings: { note_step: number; expense_categories: string[]; service_categories: string[]; payment_methods: string[]; reminder_days: number; reminder_message: string; reminder_sender: string } }
 const SessionCtx = createContext<{ s: Session; refresh: () => Promise<void> }>(null as any);
 export const useSession = () => useContext(SessionCtx);
 export const useCan = () => { const { s } = useSession(); return (p: string) => s.perms.includes(p); };
