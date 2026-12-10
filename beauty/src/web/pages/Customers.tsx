@@ -4,23 +4,36 @@ import { api, Badge, Card, dmy, Empty, Field, iqd, Modal, PageHead, todayStr, us
 import { useI18n } from '../i18n';
 import { useCan, useSession } from '../App';
 
-export function CustomerForm({ initial, onSaved }: { initial?: any; onSaved: (id: number) => void }) {
+export const serviceIdsOf = (c: any): number[] => { try { const a = JSON.parse(c?.service_ids ?? '[]'); return Array.isArray(a) ? a : []; } catch { return []; } };
+
+export function CustomerForm({ initial, onSaved }: { initial?: any; onSaved: (id: number, serviceIds: number[]) => void }) {
   const { t } = useI18n();
   const toast = useToast();
-  const [f, setF] = useState<any>(initial ?? { name: '', phone: '', gender: 'female', birth_date: '', notes: '', preferences: '' });
+  const services = useLoad(() => api.get('/services'), []);
+  const [f, setF] = useState<any>(() => ({ ...(initial ?? { name: '', phone: '', gender: 'female', notes: '' }), service_ids: serviceIdsOf(initial) }));
   const set = (k: string) => (e: any) => setF({ ...f, [k]: e.target.value });
+  const toggle = (id: number) => setF({ ...f, service_ids: f.service_ids.includes(id) ? f.service_ids.filter((x: number) => x !== id) : [...f.service_ids, id] });
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
-    try { const r = f.id ? await api.put('/customers/' + f.id, f) : await api.post('/customers', f); toast(t('saved')); onSaved(r.id); } catch (err: any) { toast(err.message, 'err'); }
+    const body = { id: f.id, name: f.name, phone: f.phone, gender: f.gender, notes: f.notes, service_ids: f.service_ids };
+    try { const r = f.id ? await api.put('/customers/' + f.id, body) : await api.post('/customers', body); toast(t('saved')); onSaved(r.id, f.service_ids); } catch (err: any) { toast(err.message, 'err'); }
   };
   return <form onSubmit={save}>
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3">
       <Field label={t('name')}><input className="input" value={f.name} onChange={set('name')} required /></Field>
       <Field label={t('phone')}><input className="input" inputMode="tel" value={f.phone ?? ''} onChange={set('phone')} /></Field>
       <Field label={t('gender')}><select className="input" value={f.gender ?? ''} onChange={set('gender')}><option value="female">{t('female')}</option><option value="male">{t('male')}</option></select></Field>
-      <Field label={t('birth_date')}><input type="date" className="input" value={f.birth_date ?? ''} onChange={set('birth_date')} /></Field>
     </div>
-    <Field label={t('preferences')}><input className="input" value={f.preferences ?? ''} onChange={set('preferences')} /></Field>
+    <Field label={t('cust_services')}>
+      <div className="text-[11px] text-stone-400 mb-1.5">{t('cust_services_hint')}</div>
+      {(services.data ?? []).length === 0 ? <div className="text-xs text-stone-500">{services.loading ? t('loading') : t('no_services_yet')}</div> :
+        <div className="flex flex-wrap gap-1.5">
+          {(services.data ?? []).map((sv: any) => { const on = f.service_ids.includes(sv.id); return (
+            <button type="button" key={sv.id} onClick={() => toggle(sv.id)}
+              className={`px-3 py-1.5 rounded-full text-xs border ${on ? 'bg-gold border-gold text-white' : 'bg-white border-stone-200 text-stone-700 hover:border-gold'}`}>
+              {on ? "✓ " : ""}{sv.name}</button>); })}
+        </div>}
+    </Field>
     <Field label={t('notes')}><textarea className="input min-h-20" value={f.notes ?? ''} onChange={set('notes')} /></Field>
     <button className="btn w-full">{t('save')}</button>
   </form>;
@@ -64,8 +77,9 @@ function Profile({ id, onClose, onChanged }: { id: number; onClose: () => void; 
      mode === 'pay' ? <PayForm customer={c} onDone={() => { setMode('view'); reload(); onChanged(); }} /> : <>
       <div className="flex flex-wrap gap-2 justify-between items-start mb-4">
         <div className="text-sm text-stone-600 space-y-0.5">
-          <div>{c.phone || '–'} · {c.gender ? t(c.gender) : ''} {c.birth_date ? '· ' + dmy(c.birth_date) : ''}</div>
+          <div>{c.phone || '–'} · {c.gender ? t(c.gender) : ''}</div>
           <div>{t('since')} {dmy(c.created_at)}</div>
+          {serviceIdsOf(c).length > 0 && <div className="flex flex-wrap gap-1 pt-1">{serviceIdsOf(c).map((id) => <Badge key={id}>{c.service_names?.[id] ?? '#' + id}</Badge>)}</div>}
           {c.preferences && <div>{t('preferences')}: {c.preferences}</div>}
           {c.notes && <div className="text-stone-500">{c.notes}</div>}
         </div>

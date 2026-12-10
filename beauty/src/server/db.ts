@@ -26,7 +26,7 @@ CREATE TABLE IF NOT EXISTS users (
 );
 CREATE TABLE IF NOT EXISTS customers (
   id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, phone TEXT, gender TEXT, birth_date TEXT,
-  notes TEXT, preferences TEXT, active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL
+  notes TEXT, preferences TEXT, service_ids TEXT, active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS products (
   id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, category TEXT, unit TEXT NOT NULL DEFAULT 'pcs',
@@ -108,6 +108,8 @@ export function openDatabase(file: string): DB {
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
   db.exec(SCHEMA);
+  // Added later: the services a customer comes for (JSON array of service ids).
+  if (!(db.prepare('PRAGMA table_info(customers)').all() as any[]).some((c) => c.name === 'service_ids')) db.exec('ALTER TABLE customers ADD COLUMN service_ids TEXT');
   const defaults: Record<string, string> = {
     business_name: 'Juwankarya Sardam', currency: 'IQD', note_step: '250',
     expense_categories: JSON.stringify(['Salaries', 'Rent', 'Electricity & generator', 'Supplies', 'Equipment', 'Marketing', 'Maintenance', 'Other']),
