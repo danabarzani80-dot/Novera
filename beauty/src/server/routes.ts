@@ -108,7 +108,7 @@ export function createRouter(opts: RouterOptions = {}) {
   r.use(needAuth);
   r.get('/auth/me', wrap((req) => ({ user: me(req), perms: core.permsOf(me(req).role), business_name: setting('business_name'),
     settings: { note_step: int(setting('note_step')), expense_categories: json('expense_categories'), service_categories: json('service_categories'), payment_methods: json('payment_methods'),
-      reminder_days: int(setting('reminder_days') ?? 20), reminder_message: setting('reminder_message') ?? '' } })));
+      reminder_days: int(setting('reminder_days') ?? 20), reminder_message: setting('reminder_message') ?? '', reminder_sender: setting('reminder_sender') ?? '' } })));
   r.put('/auth/lang', wrap((req) => { db().prepare('UPDATE users SET lang=? WHERE id=?').run(['en', 'ku', 'ar'].includes(req.body?.lang) ? req.body.lang : 'en', me(req).id); return { ok: true }; }));
   r.put('/auth/password', wrap((req) => {
     const u = db().prepare('SELECT * FROM users WHERE id=?').get(me(req).id) as any;
@@ -358,6 +358,7 @@ export function createRouter(opts: RouterOptions = {}) {
       set('reminder_days', String(d));
     }
     if (typeof b.reminder_message === 'string' && b.reminder_message.trim()) set('reminder_message', b.reminder_message.trim().slice(0, 600));
+    if (typeof b.reminder_sender === 'string') set('reminder_sender', b.reminder_sender.replace(/[^\d+ ]/g, '').trim().slice(0, 20));
     for (const k of ['expense_categories', 'service_categories', 'payment_methods']) if (Array.isArray(b[k])) {
       const list = [...new Set(b[k].map((x: unknown) => String(x).trim()).filter(Boolean))];
       if (k === 'expense_categories' && !list.includes('Salaries')) list.unshift('Salaries');

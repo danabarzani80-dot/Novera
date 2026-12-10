@@ -128,7 +128,29 @@ export function openDatabase(file: string): DB {
   };
   const ins = db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)');
   for (const [k, v] of Object.entries(defaults)) ins.run(k, v);
+  freshStart(db);
   return db;
+}
+
+/** One-time clean start before going live (asked for by the owner on 10 Dec 2026): removes the test customers,
+ *  sales, payments, reminders, expenses, purchases, stock movements and test audit entries. Keeps accounts, staff,
+ *  services and settings. Runs once; a flag in settings stops it from ever running again. */
+const FRESH_FLAG = 'fresh_start_2026_12_10';
+export function freshStart(db: DB) {
+  if (db.prepare('SELECT 1 FROM settings WHERE key=?').get(FRESH_FLAG)) return;
+  const tables = ['reminders', 'payments', 'sale_items', 'sales', 'stock_moves', 'purchase_items', 'purchases', 'expenses', 'customers', 'audit_log'];
+  db.transaction(() => {
+    const counts: Record<string, number> = {};
+    for (const t of tables) counts[t] = (db.prepare(`SELECT COUNT(*) n FROM ${t}`).get() as any).n;
+    for (const t of ['audit_no_delete', 'sales_no_delete', 'payments_no_delete', 'expenses_no_delete']) db.exec(`DROP TRIGGER IF EXISTS ${t}`);
+    for (const t of tables) db.exec(`DELETE FROM ${t}`);
+    db.prepare(`DELETE FROM sqlite_sequence WHERE name IN (${tables.map(() => '?').join(',')})`).run(...tables);
+    db.prepare('UPDATE products SET stock = 0').run();
+    db.exec(SCHEMA); // puts the protection triggers back
+    db.prepare('INSERT INTO settings (key, value) VALUES (?, ?)').run(FRESH_FLAG, new Date().toISOString());
+    db.prepare("INSERT INTO audit_log (ts,user_id,user_name,role,action,entity,entity_id,details) VALUES (?,NULL,'System',NULL,'FRESH_START',NULL,NULL,?)")
+      .run(new Date().toISOString(), JSON.stringify({ removed: counts, kept: 'users, staff, services, settings' }));
+  })();
 }
 
 let current: DB | null = null;
