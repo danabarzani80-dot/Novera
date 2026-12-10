@@ -86,7 +86,7 @@ function Profile({ id, onClose, onChanged }: { id: number; onClose: () => void; 
         <div className="text-end"><div className="text-xs text-stone-500">{t('balance')}</div><div className={`text-xl font-bold ${c.balance > 0 ? 'text-rose-700' : ''}`}>{iqd(c.balance)}</div></div>
       </div>
       <div className="flex gap-2 mb-4">
-        <button className="btn-ghost" onClick={() => setMode('edit')}>{t('edit')}</button>
+        {can('records.edit') && <button className="btn-ghost" onClick={() => setMode('edit')}>{t('edit')}</button>}
         {c.balance > 0 && can('payments') && <button className="btn" onClick={() => setMode('pay')}>{t('take_payment')}</button>}
       </div>
       <h4 className="font-semibold text-sm mb-2">{t('history')}</h4>

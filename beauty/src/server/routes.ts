@@ -140,14 +140,14 @@ export function createRouter(opts: RouterOptions = {}) {
     return { ...c, balance: core.customerBalance(db(), c.id), sales, payments, service_names };
   }));
   r.post('/customers', need('customers', 'sales'), wrap((req) => core.saveCustomer(db(), me(req), req.body)));
-  r.put('/customers/:id', need('customers'), wrap((req) => core.saveCustomer(db(), me(req), { ...req.body, id: int(req.params.id) })));
+  r.put('/customers/:id', need('records.edit'), wrap((req) => core.saveCustomer(db(), me(req), { ...req.body, id: int(req.params.id) })));
 
   // ───── Services ─────
   r.get('/services', need('services.view', 'sales'), wrap(() => db().prepare('SELECT * FROM services WHERE active=1 ORDER BY category, name').all()
     .map((s: any) => ({ ...s, uses: db().prepare('SELECT sp.product_id, sp.qty, p.name, p.unit, p.cost FROM service_products sp JOIN products p ON p.id=sp.product_id WHERE sp.service_id=?').all(s.id) }))));
   r.post('/services', need('services.edit'), wrap((req) => saveService(req)));
-  r.put('/services/:id', need('services.edit'), wrap((req) => saveService(req, int(req.params.id))));
-  r.delete('/services/:id', need('services.edit'), wrap((req) => {
+  r.put('/services/:id', need('records.edit'), wrap((req) => saveService(req, int(req.params.id))));
+  r.delete('/services/:id', need('records.edit'), wrap((req) => {
     db().prepare('UPDATE services SET active=0 WHERE id=?').run(req.params.id);
     audit(db(), me(req), 'SERVICE_ARCHIVE', 'service', int(req.params.id), null); return { ok: true };
   }));
@@ -186,8 +186,8 @@ export function createRouter(opts: RouterOptions = {}) {
       : { id: s.id, name: s.name, position: s.position });
   }));
   r.post('/staff', need('staff'), wrap((req) => saveStaff(req)));
-  r.put('/staff/:id', need('staff'), wrap((req) => saveStaff(req, int(req.params.id))));
-  r.delete('/staff/:id', need('staff'), wrap((req) => {
+  r.put('/staff/:id', need('records.edit'), wrap((req) => saveStaff(req, int(req.params.id))));
+  r.delete('/staff/:id', need('records.edit'), wrap((req) => {
     db().prepare('UPDATE staff SET active=0 WHERE id=?').run(req.params.id);
     db().prepare('UPDATE users SET active=0 WHERE staff_id=?').run(req.params.id);
     audit(db(), me(req), 'STAFF_ARCHIVE', 'staff', int(req.params.id), null); return { ok: true };
@@ -299,8 +299,8 @@ export function createRouter(opts: RouterOptions = {}) {
       : rows.map(({ cost, ...p }) => p);
   }));
   r.post('/products', need('inventory.edit'), wrap((req) => core.saveProduct(db(), me(req), req.body ?? {})));
-  r.put('/products/:id', need('inventory.edit'), wrap((req) => core.saveProduct(db(), me(req), { ...req.body, id: int(req.params.id) })));
-  r.delete('/products/:id', need('inventory.edit'), wrap((req) => {
+  r.put('/products/:id', need('records.edit'), wrap((req) => core.saveProduct(db(), me(req), { ...req.body, id: int(req.params.id) })));
+  r.delete('/products/:id', need('records.edit'), wrap((req) => {
     db().prepare('UPDATE products SET active=0 WHERE id=?').run(req.params.id);
     audit(db(), me(req), 'PRODUCT_ARCHIVE', 'product', int(req.params.id), null); return { ok: true };
   }));
@@ -309,7 +309,7 @@ export function createRouter(opts: RouterOptions = {}) {
   r.get('/purchases', need('inventory.edit'), wrap(() => db().prepare(`SELECT p.*, s.name supplier, u.name user_name, (SELECT GROUP_CONCAT(pr.name || ' × ' || i.qty, ', ') FROM purchase_items i JOIN products pr ON pr.id=i.product_id WHERE i.purchase_id=p.id) items
     FROM purchases p LEFT JOIN suppliers s ON s.id=p.supplier_id LEFT JOIN users u ON u.id=p.user_id ORDER BY p.id DESC LIMIT 200`).all()));
   r.post('/purchases', need('inventory.edit'), wrap((req) => core.addPurchase(db(), me(req), req.body ?? {})));
-  r.post('/stock/adjust', need('inventory.edit'), wrap((req) => core.adjustStock(db(), me(req), req.body ?? {})));
+  r.post('/stock/adjust', need('records.edit'), wrap((req) => core.adjustStock(db(), me(req), req.body ?? {})));
 
   // ───── Reports ─────
   r.get('/reports/pnl', need('reports'), wrap((req) => {

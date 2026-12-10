@@ -81,7 +81,7 @@ export default function Staff() {
         <thead><tr><th>{t('name')}</th><th>{t('position')}</th><th>{t('phone')}</th><th className="num">{t('salary')}</th><th className="num">{t('services_done')}</th><th className="num">{t('revenue_brought')}</th><th></th></tr></thead>
         <tbody>{(data ?? []).map((s: any) => <tr key={s.id}><td className="font-medium">{s.name}</td><td>{s.position}</td><td>{s.phone}</td><td className="num">{iqd(s.salary)}</td>
           <td className="num">{s.month?.count ?? 0}</td><td className="num">{iqd(s.month?.revenue)}</td>
-          <td className="text-end whitespace-nowrap"><button className="text-xs text-[#8a6a1f] font-semibold me-3" onClick={() => setEdit(s)}>{t('edit')}</button><button className="text-xs text-stone-400 hover:text-rose-600" onClick={() => archive(s)}>{t('archive')}</button></td></tr>)}</tbody>
+          <td className="text-end whitespace-nowrap">{can('records.edit') && <><button className="text-xs text-[#8a6a1f] font-semibold me-3" onClick={() => setEdit(s)}>{t('edit')}</button><button className="text-xs text-stone-400 hover:text-rose-600" onClick={() => archive(s)}>{t('archive')}</button></>}</td></tr>)}</tbody>
       </table>{data && data.length === 0 && <Empty text={t('none')} />}</div>
     </Card>
     {can('users') && <Card title={t('users')} right={<button className="btn-ghost" onClick={() => setUserEdit({})}><Plus size={15} />{t('add')}</button>}>

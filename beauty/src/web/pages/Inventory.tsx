@@ -104,7 +104,7 @@ export default function Inventory() {
           <td className="font-medium">{p.name} {!p.sellable && <Badge>{t('use_only')}</Badge>}</td><td>{p.category}</td>
           <td className={`num ${p.stock <= p.reorder_level ? 'text-rose-700 font-semibold' : ''}`}>{p.stock} {p.unit}</td>
           {edit && <td className="num">{iqd(p.cost)}</td>}<td className="num">{p.sellable ? iqd(p.price) : '–'}</td><td>{dmy(p.expiry_date)}</td>{edit && <td className="num">{iqd(p.value)}</td>}
-          <td className="text-end whitespace-nowrap">{edit && <><button className="text-xs text-[#8a6a1f] font-semibold me-3" onClick={() => setCount(p)}><ClipboardCheck size={14} className="inline" /> {t('count')}</button>
+          <td className="text-end whitespace-nowrap">{can('records.edit') && <><button className="text-xs text-[#8a6a1f] font-semibold me-3" onClick={() => setCount(p)}><ClipboardCheck size={14} className="inline" /> {t('count')}</button>
             <button className="text-xs text-[#8a6a1f] font-semibold me-3" onClick={() => setForm(p)}>{t('edit')}</button><button className="text-xs text-stone-400 hover:text-rose-600" onClick={() => archive(p)}>{t('archive')}</button></>}</td></tr>)}</tbody>
       </table>{data && list.length === 0 && <Empty text={t('none')} />}</div>
     </Card>

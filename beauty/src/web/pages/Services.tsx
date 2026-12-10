@@ -54,7 +54,7 @@ export default function Services() {
           <div className="flex-1 min-w-0"><div className="font-medium text-sm">{s.name}</div>
             <div className="text-xs text-stone-500 truncate">{s.duration_min ? s.duration_min + ' min · ' : ''}{s.uses.map((u: any) => `${u.name} ${u.qty}${u.unit}`).join(', ')}</div></div>
           <b className="tabular-nums text-sm">{iqd(s.price)}</b>
-          {can('services.edit') && <><button className="text-xs text-[#8a6a1f] font-semibold" onClick={() => setEdit(s)}>{t('edit')}</button><button className="text-xs text-stone-400 hover:text-rose-600" onClick={() => archive(s)}>{t('archive')}</button></>}
+          {can('records.edit') && <><button className="text-xs text-[#8a6a1f] font-semibold" onClick={() => setEdit(s)}>{t('edit')}</button><button className="text-xs text-stone-400 hover:text-rose-600" onClick={() => archive(s)}>{t('archive')}</button></>}
         </li>)}</ul>
       </Card>)}
     </div>
