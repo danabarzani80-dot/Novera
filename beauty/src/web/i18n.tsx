@@ -44,7 +44,7 @@ const D: Record<string, [string, string]> = {
   void: ['Cancel sale', 'هەلوەشاندن'], voided: ['Cancelled', 'هەلوەشیای'], completed: ['Completed', 'تەمام'], void_reason: ['Reason for cancelling', 'ئەگەرێ هەلوەشاندنێ'],
   // customers
   spent: ['Spent', 'خەرجکری'], last_visit: ['Last visit', 'دوماهیک سەردان'], balance: ['Balance owed', 'قەرز'], gender: ['Gender', 'ڕەگەز'],
-  female: ['Female', 'مێ'], male: ['Male', 'نێر'], birth_date: ['Date of birth', 'ڕۆژا ژدایکبوونێ'], preferences: ['Preferences', 'حەزکری'],
+  female: ['Female', 'مێ'], male: ['Male', 'نێر'], birth_date: ['Date of birth', 'ڕۆژا ژدایکبوونێ'], preferences: ['Preferences', 'حەزکری'], cust_services: ['Services', 'خزمەتگوزاری'], cust_services_hint: ['Tap the services this customer comes for', 'ل سەر وان خزمەتگوزاریان بدە یێن ئەڤ کڕیارە بۆ دهێت'], no_services_yet: ['No services yet — add them in Services.', 'هێشتا چ خزمەتگوزاری نینن — ل بەشێ خزمەتگوزاریان زێدە بکە.'],
   take_payment: ['Take payment', 'پارە وەربگرە'], payments: ['Payments', 'پارەدان'], history: ['History', 'مێژوو'], since: ['Customer since', 'کڕیار ژ'],
   // services
   duration: ['Minutes', 'خولەک'], uses_products: ['Products used each time', 'کەرەستەیێن هەر جارەکێ'], add_use: ['Add product', 'کەرەستە زێدە بکە'],
