@@ -100,6 +100,14 @@ CREATE INDEX IF NOT EXISTS ix_sales_date ON sales(date);
 CREATE INDEX IF NOT EXISTS ix_pay_date ON payments(date);
 CREATE INDEX IF NOT EXISTS ix_exp_date ON expenses(date);
 CREATE INDEX IF NOT EXISTS ix_items_sale ON sale_items(sale_id);
+-- Next-visit reminders: made from a sale, sent by staff with one tap on WhatsApp.
+CREATE TABLE IF NOT EXISTS reminders (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, customer_id INTEGER NOT NULL REFERENCES customers(id), sale_id INTEGER REFERENCES sales(id),
+  due_date TEXT NOT NULL, days INTEGER NOT NULL, services TEXT,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','sent','done','skipped','cancelled')),
+  note TEXT, sent_at TEXT, sent_by INTEGER, closed_at TEXT, created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_rem_due ON reminders(status, due_date);
 `;
 
 export function openDatabase(file: string): DB {
@@ -115,6 +123,8 @@ export function openDatabase(file: string): DB {
     expense_categories: JSON.stringify(['Salaries', 'Rent', 'Electricity & generator', 'Supplies', 'Equipment', 'Marketing', 'Maintenance', 'Other']),
     service_categories: JSON.stringify(['Laser', 'Facial', 'Skin', 'Injectables', 'Hair removal', 'Hair care', 'Nails', 'Packages']),
     payment_methods: JSON.stringify(['cash', 'card', 'transfer']),
+    reminder_days: '20',
+    reminder_message: 'سلاڤ {name} 🌸\nئەڤە {business}ە. دەمێ سەرەدانا تە یا داهاتی یا ({service}) هات.\nبۆ دانانا دەمی پەیوەندیێ ب مە بکە. سوپاس!',
   };
   const ins = db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)');
   for (const [k, v] of Object.entries(defaults)) ins.run(k, v);

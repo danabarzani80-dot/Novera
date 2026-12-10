@@ -32,6 +32,7 @@ export const today = (d = new Date()) => new Intl.DateTimeFormat('en-CA', { time
 export const int = (v: unknown) => Math.round(Number(v) || 0);
 const isDate = (s: unknown) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(Date.parse(s + 'T00:00:00Z'));
 export const dateOr = (s: unknown, fallback = today()) => (isDate(s) ? String(s) : fallback);
+export const addDays = (date: string, n: number) => { const d = new Date(date + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const text = (v: unknown, max = 500) => (v === undefined || v === null ? null : String(v).trim().slice(0, max) || null);
 
 export function noteStep(db: DB): number {
@@ -92,7 +93,7 @@ export function saveCustomer(db: DB, a: Actor, b: any) {
 
 // ───────── Sales ─────────
 export interface SaleItemIn { kind: 'service' | 'product'; ref_id: number; qty?: number; price?: number; staff_id?: number | null }
-export interface SaleIn { customer_id?: number | null; date?: string; items: SaleItemIn[]; discount?: number; paid?: number; method?: string; note?: string }
+export interface SaleIn { customer_id?: number | null; date?: string; items: SaleItemIn[]; discount?: number; paid?: number; method?: string; note?: string; next_visit_days?: number | null }
 
 function nextSaleNumber(db: DB, date: string) {
   const prefix = 'S-' + date.replace(/-/g, '') + '-';
@@ -165,8 +166,22 @@ export function createSale(db: DB, a: Actor, input: SaleIn) {
     }
     if (paid > 0) db.prepare('INSERT INTO payments (customer_id,sale_id,amount,method,date,user_id,created_at) VALUES (?,?,?,?,?,?,?)')
       .run(customerId, id, paid, method, date, a.id, nowIso());
-    audit(db, a, 'SALE_CREATE', 'sale', id, { number, total, discount, paid, items: lines.map((l) => [l.kind, l.name, l.qty, l.price]) });
-    return { id, number, total, paid, balance: total - paid };
+    // Next-visit reminder. The customer came back, so her earlier reminders are done.
+    let reminder: { due_date: string } | null = null;
+    if (customerId) {
+      db.prepare("UPDATE reminders SET status='done', closed_at=? WHERE customer_id=? AND status IN ('pending','sent')").run(nowIso(), customerId);
+      const svc = lines.filter((l) => l.kind === 'service').map((l) => l.name);
+      const fallback = int((db.prepare("SELECT value FROM settings WHERE key='reminder_days'").get() as any)?.value ?? 20);
+      const days = input.next_visit_days === undefined || input.next_visit_days === null ? fallback : int(input.next_visit_days);
+      if (days < 0 || days > 365) throw new BizError('Next visit must be between 0 and 365 days.');
+      if (days > 0 && svc.length) {
+        const due = addDays(date, days);
+        db.prepare('INSERT INTO reminders (customer_id,sale_id,due_date,days,services,created_at) VALUES (?,?,?,?,?,?)').run(customerId, id, due, days, [...new Set(svc)].join(', '), nowIso());
+        reminder = { due_date: due };
+      }
+    }
+    audit(db, a, 'SALE_CREATE', 'sale', id, { number, total, discount, paid, items: lines.map((l) => [l.kind, l.name, l.qty, l.price]), next_visit: reminder?.due_date ?? null });
+    return { id, number, total, paid, balance: total - paid, reminder };
   })();
 }
 
@@ -181,6 +196,7 @@ export function voidSale(db: DB, a: Actor, id: number, reason: unknown) {
     db.prepare("UPDATE payments SET status='void', void_reason=?, void_by=?, void_at=? WHERE sale_id=? AND status='ok'").run('Sale cancelled: ' + r, a.id, nowIso(), id);
     for (const m of db.prepare("SELECT * FROM stock_moves WHERE ref=? AND reason IN ('sale','service')").all(s.number) as any[])
       stockMove(db, a, m.product_id, -m.qty, 'void', s.number, m.unit_cost, 'Cancelled sale');
+    db.prepare("UPDATE reminders SET status='cancelled', closed_at=? WHERE sale_id=? AND status IN ('pending','sent')").run(nowIso(), id);
     audit(db, a, 'SALE_VOID', 'sale', id, { number: s.number, total: s.total, reason: r });
     return { ok: true };
   })();
@@ -387,4 +403,50 @@ export function staffPerformance(db: DB, staffId: number, from: string, to: stri
   const items = db.prepare(`SELECT s.date, s.number, i.name, i.qty, i.total, c.name customer FROM sale_items i JOIN sales s ON s.id=i.sale_id
     LEFT JOIN customers c ON c.id=s.customer_id WHERE s.status='completed' AND i.staff_id=? AND s.date BETWEEN ? AND ? ORDER BY s.id DESC LIMIT 200`).all(staffId, from, to);
   return { count: r.n, revenue: r.revenue, items };
+}
+
+// ───────── Next-visit reminders ─────────
+export function listReminders(db: DB, scope: string) {
+  const t = today();
+  const base = `SELECT r.*, c.name customer_name, c.phone, (SELECT MAX(date) FROM sales WHERE customer_id=r.customer_id AND status='completed') last_visit, u.name sent_by_name
+    FROM reminders r JOIN customers c ON c.id=r.customer_id LEFT JOIN users u ON u.id=r.sent_by WHERE c.active=1 AND `;
+  if (scope === 'upcoming') return db.prepare(base + "r.status='pending' AND r.due_date > ? AND r.due_date <= ? ORDER BY r.due_date, r.id").all(t, addDays(t, 14));
+  if (scope === 'sent') return db.prepare(base + "r.status IN ('sent','skipped') ORDER BY COALESCE(r.sent_at, r.closed_at) DESC LIMIT 200").all();
+  return db.prepare(base + "r.status='pending' AND r.due_date <= ? ORDER BY r.due_date, r.id").all(t);
+}
+export function remindersDue(db: DB) {
+  return (db.prepare("SELECT COUNT(*) n FROM reminders r JOIN customers c ON c.id=r.customer_id WHERE c.active=1 AND r.status='pending' AND r.due_date <= ?").get(today()) as any).n as number;
+}
+export function markReminder(db: DB, a: Actor, id: number, action: 'sent' | 'skipped', note?: unknown) {
+  const r = db.prepare('SELECT * FROM reminders WHERE id=?').get(id) as any;
+  if (!r) throw new BizError('Reminder not found.', 'NOT_FOUND', 404);
+  if (r.status !== 'pending') throw new BizError('This reminder is already closed.');
+  const n = text(note);
+  if (action === 'skipped' && !n) throw new BizError('Write why this reminder is skipped.');
+  db.prepare('UPDATE reminders SET status=?, note=?, sent_at=?, sent_by=?, closed_at=? WHERE id=?')
+    .run(action, n, action === 'sent' ? nowIso() : null, a.id, nowIso(), id);
+  audit(db, a, action === 'sent' ? 'REMINDER_SENT' : 'REMINDER_SKIPPED', 'customer', r.customer_id, { reminder: id, due: r.due_date, note: n });
+  return { ok: true };
+}
+
+// ───────── Removing a customer (owner only) ─────────
+export function removeCustomer(db: DB, a: Actor, id: number) {
+  return db.transaction(() => {
+    const c = db.prepare('SELECT * FROM customers WHERE id=?').get(id) as any;
+    if (!c || !c.active) throw new BizError('Customer not found.', 'NOT_FOUND', 404);
+    const bal = customerBalance(db, id);
+    if (bal > 0) throw new BizError(`${c.name} still owes ${bal.toLocaleString('en-US')} IQD. Take the payment or cancel the sale first.`);
+    const used = (db.prepare('SELECT (SELECT COUNT(*) FROM sales WHERE customer_id=?) + (SELECT COUNT(*) FROM payments WHERE customer_id=?) n').get(id, id) as any).n;
+    if (used === 0) {
+      db.prepare('DELETE FROM reminders WHERE customer_id=?').run(id);
+      db.prepare('DELETE FROM customers WHERE id=?').run(id);
+      audit(db, a, 'CUSTOMER_DELETE', 'customer', id, { before: c });
+      return { deleted: true };
+    }
+    // Has history: hide her but keep every sale and payment for the reports.
+    db.prepare('UPDATE customers SET active=0 WHERE id=?').run(id);
+    db.prepare("UPDATE reminders SET status='cancelled', closed_at=? WHERE customer_id=? AND status IN ('pending','sent')").run(nowIso(), id);
+    audit(db, a, 'CUSTOMER_ARCHIVE', 'customer', id, { name: c.name, phone: c.phone });
+    return { archived: true };
+  })();
 }
