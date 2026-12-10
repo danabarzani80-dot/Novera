@@ -67,6 +67,10 @@ function Profile({ id, onClose, onChanged }: { id: number; onClose: () => void; 
   const { data: c, reload } = useLoad(() => api.get('/customers/' + id), [id]);
   const [mode, setMode] = useState<'view' | 'edit' | 'pay'>('view');
   if (!c) return <Modal title={t('loading')} onClose={onClose}><Empty text={t('loading')} /></Modal>;
+  const remove = async () => {
+    if (!window.confirm(t('confirm_remove_customer'))) return;
+    try { const r = await api.del('/customers/' + id); toast(r.deleted ? t('customer_deleted') : t('customer_archived')); onChanged(); onClose(); } catch (e: any) { toast(e.message, 'err'); }
+  };
   const voidPay = async (pid: number) => {
     const reason = window.prompt(t('void_reason'));
     if (!reason) return;
@@ -87,6 +91,7 @@ function Profile({ id, onClose, onChanged }: { id: number; onClose: () => void; 
       </div>
       <div className="flex gap-2 mb-4">
         {can('records.edit') && <button className="btn-ghost" onClick={() => setMode('edit')}>{t('edit')}</button>}
+        {can('records.edit') && <button className="btn-ghost !text-rose-600 ms-auto" onClick={remove}>{t('remove_customer')}</button>}
         {c.balance > 0 && can('payments') && <button className="btn" onClick={() => setMode('pay')}>{t('take_payment')}</button>}
       </div>
       <h4 className="font-semibold text-sm mb-2">{t('history')}</h4>

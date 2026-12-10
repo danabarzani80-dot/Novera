@@ -8,10 +8,12 @@ export default function Settings() {
   const { t } = useI18n();
   const toast = useToast();
   const { s, refresh } = useSession();
-  const [f, setF] = useState({ business_name: s.business_name, expense_categories: s.settings.expense_categories.join('\n'), service_categories: s.settings.service_categories.join('\n') });
+  const [f, setF] = useState({ business_name: s.business_name, expense_categories: s.settings.expense_categories.join('\n'), service_categories: s.settings.service_categories.join('\n'),
+    reminder_days: String(s.settings.reminder_days ?? 20), reminder_message: s.settings.reminder_message ?? '' });
   const [pw, setPw] = useState({ current: '', next: '' });
   const save = async () => {
-    try { await api.put('/settings', { business_name: f.business_name, expense_categories: f.expense_categories.split('\n'), service_categories: f.service_categories.split('\n') }); await refresh(); toast(t('saved')); }
+    try { await api.put('/settings', { business_name: f.business_name, expense_categories: f.expense_categories.split('\n'), service_categories: f.service_categories.split('\n'),
+      reminder_days: Number(f.reminder_days), reminder_message: f.reminder_message }); await refresh(); toast(t('saved')); }
     catch (e: any) { toast(e.message, 'err'); }
   };
   const changePw = async (e: React.FormEvent) => {
@@ -25,6 +27,9 @@ export default function Settings() {
         <Field label={t('business_name')}><input className="input" value={f.business_name} onChange={(e) => setF({ ...f, business_name: e.target.value })} /></Field>
         <Field label={t('expense_categories')}><textarea className="input min-h-36" value={f.expense_categories} onChange={(e) => setF({ ...f, expense_categories: e.target.value })} /></Field>
         <Field label={t('service_categories')}><textarea className="input min-h-36" value={f.service_categories} onChange={(e) => setF({ ...f, service_categories: e.target.value })} /></Field>
+        <h4 className="font-semibold text-sm mt-2 mb-3">{t('reminder_settings')}</h4>
+        <Field label={t('reminder_days_default')}><input className="input !w-28" inputMode="numeric" value={f.reminder_days} onChange={(e) => setF({ ...f, reminder_days: e.target.value.replace(/\D/g, '').slice(0, 3) })} /></Field>
+        <Field label={t('reminder_message')} hint={t('reminder_message_hint')}><textarea className="input min-h-28" dir="auto" value={f.reminder_message} onChange={(e) => setF({ ...f, reminder_message: e.target.value })} /></Field>
         <button className="btn" onClick={save}>{t('save')}</button>
       </Card>
       <Card title={t('change_password')}>

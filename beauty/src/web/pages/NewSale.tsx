@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react';
 import { Minus, Plus, Trash2, UserPlus } from 'lucide-react';
-import { api, Card, Field, iqd, Modal, PageHead, todayStr, useLoad, useToast } from '../lib';
+import { api, Card, dmy, Field, iqd, Modal, PageHead, todayStr, useLoad, useToast } from '../lib';
 import { useI18n } from '../i18n';
 import { useCan, useSession } from '../App';
 import { CustomerForm } from './Customers';
 
 type Line = { key: string; kind: 'service' | 'product'; ref_id: number; name: string; price: number; list: number; qty: number; staff_id: number | null; max?: number };
+
+const addDaysStr = (d: string, n: number) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 
 export default function NewSale() {
   const { t } = useI18n();
@@ -24,6 +26,7 @@ export default function NewSale() {
   const [method, setMethod] = useState('cash');
   const [date, setDate] = useState(todayStr());
   const [note, setNote] = useState('');
+  const [nextDays, setNextDays] = useState(String(s.settings.reminder_days ?? 20));
   const [busy, setBusy] = useState(false);
   const [newCust, setNewCust] = useState(false);
   const [q, setQ] = useState('');
@@ -52,9 +55,10 @@ export default function NewSale() {
     setBusy(true);
     try {
       const r = await api.post('/sales', { customer_id: customerId || null, date, discount: disc, paid: paidNum, method, note,
-        items: lines.map((l) => ({ kind: l.kind, ref_id: l.ref_id, qty: l.qty, staff_id: l.staff_id, ...(l.price !== l.list ? { price: l.price } : {}) })) });
-      toast(`${t('sale_done')} · ${r.number}`);
-      setLines([]); setDiscount(''); setPaid(null); setNote(''); setCustomerId('');
+        items: lines.map((l) => ({ kind: l.kind, ref_id: l.ref_id, qty: l.qty, staff_id: l.staff_id, ...(l.price !== l.list ? { price: l.price } : {}) })),
+        next_visit_days: customerId ? Number(nextDays) || 0 : null });
+      toast(`${t('sale_done')} · ${r.number}${r.reminder ? ` · ${t('reminder_on')} ${dmy(r.reminder.due_date)}` : ''}`);
+      setLines([]); setDiscount(''); setPaid(null); setNote(''); setCustomerId(''); setNextDays(String(s.settings.reminder_days ?? 20));
       products.reload(); customers.reload();
     } catch (e: any) { toast(e.message, 'err'); } finally { setBusy(false); }
   };
@@ -114,8 +118,12 @@ export default function NewSale() {
             <select className="input" value={method} onChange={(e) => setMethod(e.target.value)} aria-label={t('method')}>{s.settings.payment_methods.map((m) => <option key={m} value={m}>{t(m)}</option>)}</select>
             <input type="date" className="input" value={date} max={todayStr()} onChange={(e) => setDate(e.target.value)} aria-label={t('date')} />
           </div>
+          {customerId && lines.some((l) => l.kind === 'service') && <div className="flex justify-between items-center gap-3">
+            <span>{t('next_visit')}<span className="block text-[11px] text-stone-400">{t('next_visit_hint')}{Number(nextDays) > 0 ? ` · ${t('reminder_on')} ${dmy(addDaysStr(date, Number(nextDays)))}` : ''}</span></span>
+            <input className="input !w-24 !py-1 text-end tabular-nums" inputMode="numeric" value={nextDays} onChange={(e) => setNextDays(e.target.value.replace(/\D/g, '').slice(0, 3))} aria-label={t('next_visit')} />
+          </div>}
           <input className="input" placeholder={t('notes')} value={note} onChange={(e) => setNote(e.target.value)} />
-          <button className="btn w-full !py-3 mt-1" disabled={busy || lines.length === 0 || stepBad(disc) || stepBad(paidNum) || paidNum > total || (left > 0 && !customerId)} onClick={submit}>{t('complete_sale')} · {iqd(total)}</button>
+          <button className="btn w-full !py-3 mt-1" disabled={busy || lines.length === 0 || Number(nextDays) > 365 || stepBad(disc) || stepBad(paidNum) || paidNum > total || (left > 0 && !customerId)} onClick={submit}>{t('complete_sale')} · {iqd(total)}</button>
           {left > 0 && !customerId && <p className="text-xs text-rose-600">{t('choose_customer')}</p>}
         </div>
       </Card>
